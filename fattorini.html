@@ -250,6 +250,25 @@ let notificationCallback = null;
 let wakeLock = null;
 let notificationSound = null;
 
+function getHiddenStorageKey() {
+  return currentDriver?.pin ? `hiddenDriverOrders_${currentDriver.pin}` : 'hiddenDriverOrders';
+}
+
+function loadHiddenOrders() {
+  try {
+    const raw = localStorage.getItem(getHiddenStorageKey());
+    hiddenOrderIds = new Set(raw ? JSON.parse(raw) : []);
+  } catch (e) {
+    hiddenOrderIds = new Set();
+  }
+}
+
+function saveHiddenOrders() {
+  try {
+    localStorage.setItem(getHiddenStorageKey(), JSON.stringify([...hiddenOrderIds]));
+  } catch (e) {}
+}
+
 // ─── NOTIFICHE PUSH ───────────────────────────────────────────────────────────
 const messaging = firebase.messaging();
 const vapidKey = 'BH5o0UEFcIOyse-Rnhscl4kR9chvlcp7nP9EAn9UEpjYoEEd_ruwhxWkE570LrBVBcidHmmzdMVg8gllk3qP1fY';
@@ -497,6 +516,7 @@ function enterDriverApp(pin, name) {
   requestNotificationPermission();
   setupNotificationListener();
   loadPizzeriaSettings();
+  loadHiddenOrders();
   loadOrdersFromCache();
   setupOptimizedListeners();
   showToast(`✅ Benvenuto, ${currentDriver.name}!`);
@@ -525,7 +545,7 @@ function loadOrdersFromCache() {
 
 function saveOrdersToCache() {
   const toSave = Object.values(ordersCache)
-    .filter(o => o.status !== 'rifiutato' && o.status !== 'annullato')
+    .filter(o => !['rifiutato', 'annullato', 'delivered'].includes(o.status))
     .slice(0, 30);
   localStorage.setItem('driverOrdersCache', JSON.stringify(toSave));
 }
@@ -901,6 +921,7 @@ async function clearCompletedOrders() {
     .filter(o => o.status === 'delivered' && o.assignedDriver === currentDriver?.pin)
     .forEach(o => hiddenOrderIds.add(o.id));
 
+  saveHiddenOrders();
   renderOrders();
   showToast('🗑️ Ordini completati nascosti');
 }
@@ -1025,6 +1046,7 @@ async function logout() {
   const ok = await showConfirm('Uscire dall\'app?', 'Dovrai reinserire il PIN per accedere.');
   if (!ok) return;
   
+  localStorage.removeItem(getHiddenStorageKey());
   localStorage.removeItem('driver_pin');
   localStorage.removeItem('driver_name');
   
