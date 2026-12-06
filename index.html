@@ -287,14 +287,16 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
 .review-text-home{color:var(--cream);font-size:.68rem;line-height:1.2;font-style:italic;flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis;}
 .review-date-home{color:#8a7a5a;font-size:.55rem;margin-top:3px;text-align:right;}
 
-/* Accesso rapido compatto */
-.quick-nav-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:10px 30px 18px}
-.quick-nav-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 3px;border-radius:12px;border:1px solid rgba(212,168,75,.2);background:linear-gradient(145deg,var(--card-light) 0%,var(--card) 100%);color:var(--cream);cursor:pointer;position:relative;box-shadow:0 3px 0 var(--shadow),0 5px 10px rgba(0,0,0,.35);-webkit-tap-highlight-color:rgba(212,168,75,.3)}
+/* Accesso rapido compatto (5 bottoni con Profilo/Accedi) */
+.quick-nav-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:10px 18px 18px}
+.quick-nav-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 2px;border-radius:12px;border:1px solid rgba(212,168,75,.2);background:linear-gradient(145deg,var(--card-light) 0%,var(--card) 100%);color:var(--cream);cursor:pointer;position:relative;box-shadow:0 3px 0 var(--shadow),0 5px 10px rgba(0,0,0,.35);-webkit-tap-highlight-color:rgba(212,168,75,.3)}
 .quick-nav-btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--shadow),0 2px 5px rgba(0,0,0,.3)}
-.quick-nav-btn i{font-size:18px;line-height:1;pointer-events:none}
-.quick-nav-btn span{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.2px;pointer-events:none;white-space:nowrap}
+.quick-nav-btn i{font-size:17px;line-height:1;pointer-events:none}
+.quick-nav-btn span{font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:.2px;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .quick-nav-btn.nav-chiama{color:#4ade80;border-color:rgba(74,222,128,.3)}
 .quick-nav-btn.nav-naviga{color:#60a5fa;border-color:rgba(96,165,250,.3)}
+.quick-nav-btn.nav-profilo{color:#f59e0b;border-color:rgba(245,158,11,.35)}
+.quick-nav-btn.nav-profilo.is-logged{color:#4ade80;border-color:rgba(74,222,128,.45)}
 .quick-nav-btn.nav-carrello{color:var(--gold);border-color:rgba(212,168,75,.3)}
 .quick-nav-btn.nav-ordini{color:#c084fc;border-color:rgba(192,132,252,.3)}
 .quick-nav-btn .nav-badge{position:absolute;top:-4px;right:-4px;background:#e74c3c;color:white;font-size:9px;font-weight:900;font-family:monospace;min-width:17px;height:17px;border-radius:9px;padding:0 4px;display:none;align-items:center;justify-content:center;border:2px solid var(--dark);pointer-events:none}
@@ -327,7 +329,22 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
 .modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
 .modal-header h2{font-family:'Playfair Display',serif;color:var(--gold);font-size:1.3rem}
 .close-btn-3d{width:35px;height:35px;border-radius:50%;background:var(--card);border:none;color:var(--gold);font-size:1.2rem;cursor:pointer}
-.exit-reg-btn{background:rgba(248,113,113,.14);color:#fca5a5;border:1px solid rgba(248,113,113,.4);border-radius:10px;padding:6px 11px;font-size:.76rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+.logout-profile-btn{
+  width:100%;
+  margin-top:10px;
+  padding:12px;
+  border-radius:10px;
+  border:1px solid rgba(248,113,113,0.45);
+  background:rgba(248,113,113,0.14);
+  color:#fca5a5;
+  font-weight:700;
+  font-size:0.85rem;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+}
 .confirm-modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9000;align-items:center;justify-content:center;padding:20px;}
 .confirm-modal-overlay.active{display:flex}
 .confirm-modal-box{background:linear-gradient(145deg,var(--card-light),var(--card));padding:28px 24px;border-radius:20px;width:100%;max-width:340px;border:1px solid rgba(212,168,75,.25);text-align:center}
@@ -351,7 +368,7 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
 .cart-total-3d{margin-top:20px;padding-top:15px;border-top:2px solid var(--gold-dark);display:flex;justify-content:space-between;align-items:center}
 .cart-total-label{color:var(--cream);font-size:1.1rem;font-weight:700}
 .cart-total-amount{color:var(--gold);font-size:1.4rem;font-weight:700}
-.clear-cart-btn{width:100%;margin-top:10px;padding:12px;border-radius:10px;border:1px solid rgba(231,76,60,.3);background:transparent;color:#f87171;font-weight:600;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.clear-cart-btn{width:100%;margin-top:12px;padding:11px;border-radius:10px;border:1px solid rgba(231,76,60,.3);background:transparent;color:#f87171;font-weight:600;font-size:.85rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
 .order-type-toggle{display:flex;gap:10px;margin-bottom:15px}
 .type-option{flex:1;padding:14px;border-radius:12px;border:2px solid var(--gold-dark);background:var(--card);color:var(--cream);text-align:center;cursor:pointer;font-weight:600;font-size:.85rem}
 .type-option i{display:block;font-size:1.3rem;margin-bottom:6px;color:var(--gold)}
@@ -360,8 +377,7 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
 .type-option.disabled{opacity:.35!important;cursor:not-allowed!important;pointer-events:none!important;border-color:#555!important;background:var(--card)!important;filter:grayscale(0.8)}
 .type-option.disabled i,.type-option.disabled span{color:#555!important}
 .customer-form{margin-top:20px;padding-top:20px;border-top:2px solid rgba(212,168,75,.3)}
-.customer-form-header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:15px}
-.customer-form-header h3{color:var(--gold);margin-bottom:0;font-size:1rem}
+.customer-form h3{color:var(--gold);margin-bottom:15px;font-size:1rem}
 .form-group{margin-bottom:15px}
 .form-group label{display:block;color:var(--cream);font-size:.85rem;margin-bottom:6px;font-weight:600}
 .form-group input,.form-group textarea,.form-group select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--gold-dark);background:var(--card);color:var(--cream);font-size:.9rem}
@@ -518,7 +534,7 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
 </header>
 <div id="mainMenu">
 
-<!-- Info installazione PWA sulla Home (appare solo al termine dell'animazione iniziale) -->
+<!-- Info installazione PWA sulla Home -->
 <div id="installHomeBanner" class="install-home-banner">
   <div class="install-home-info">
     <div class="install-home-title">📲 Metti l'app sulla Home</div>
@@ -554,8 +570,9 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
 <div class="quick-nav-grid">
 <button class="quick-nav-btn nav-chiama" onclick="callPhone()"><i class="fas fa-phone-alt"></i><span data-i18n="call">Chiama</span></button>
 <button class="quick-nav-btn nav-naviga" onclick="openMaps()"><i class="fas fa-location-dot"></i><span data-i18n="navigate">Mappa</span></button>
+<button class="quick-nav-btn nav-profilo" id="quickProfileBtn" onclick="openProfileModal()"><i class="fas fa-user-circle"></i><span id="quickProfileLabel">Accedi</span></button>
 <button class="quick-nav-btn nav-carrello" onclick="openCart()"><i class="fas fa-bag-shopping"></i><span data-i18n="cart">Carrello</span><span class="nav-badge" id="navCartBadge">0</span></button>
-<button class="quick-nav-btn nav-ordini" onclick="showMyOrders()"><i class="fas fa-receipt"></i><span data-i18n="orders">I Miei Ordini</span><span class="nav-live-dot" id="navLiveDot"></span></button>
+<button class="quick-nav-btn nav-ordini" onclick="showMyOrders()"><i class="fas fa-receipt"></i><span data-i18n="orders">Ordini</span><span class="nav-live-dot" id="navLiveDot"></span></button>
 </div>
 </div>
 
@@ -602,7 +619,57 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
   </button>
 </div>
 
-<div class="modal-3d" id="cartModal" onclick="handleCartBackdropClick(event)"><div class="modal-content-3d" onclick="event.stopPropagation()"><div class="modal-header"><h2><i class="fas fa-shopping-cart"></i> <span data-i18n="your_order">Il Tuo Ordine</span></h2><button type="button" class="close-btn-3d" onclick="exitRegistration()" title="Esci dalla registrazione">×</button></div><div id="cartItems"></div><div class="delivery-fee-row" id="deliveryFeeRow" style="display:none;"><span class="delivery-fee-label"><i class="fas fa-motorcycle"></i> <span data-i18n="delivery_fee">Costo fattorino</span></span><span class="delivery-fee-value" id="deliveryFeeValue">€0.00</span></div><div class="distance-info" id="distanceInfo" style="display:none;"><div class="distance-info-text" id="distanceText">📍 Distanza: -- km</div></div><div class="cart-total-3d" id="cartTotalSection" style="display:none;"><span class="cart-total-label" data-i18n="total">Totale</span><span class="cart-total-amount" id="totalAmount">€0.00</span></div><div class="order-type-toggle" id="orderTypeToggle" style="display:none;"><div class="type-option" id="typeDelivery" onclick="selectOrderType('delivery')"><i class="fas fa-motorcycle"></i> <span data-i18n="delivery_short">Consegna a domicilio</span></div><div class="type-option" id="typePickup" onclick="selectOrderType('pickup')"><i class="fas fa-store"></i> <span data-i18n="pickup_short">Ritiro in pizzeria</span></div></div><div class="customer-form" id="customerForm" style="display:none;"><div class="customer-form-header"><h3><i class="fas fa-id-card"></i> <span data-i18n="your_data">Dati Cliente</span></h3><button type="button" class="exit-reg-btn" onclick="exitRegistration()"><i class="fas fa-sign-out-alt"></i> Esci dalla registrazione</button></div>
+<!-- MODALE DEDICATA LOGIN / PROFILO CLIENTE FUORI DAL CARRELLO -->
+<div class="modal-3d" id="profileModal" onclick="if(event.target===this)closeProfileModal()">
+  <div class="modal-content-3d" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2><i class="fas fa-user-circle"></i> <span id="profileModalTitle">Accedi / Registrati</span></h2>
+      <button type="button" class="close-btn-3d" onclick="closeProfileModal()">×</button>
+    </div>
+    <p style="font-size:0.8rem;color:#a08b6d;margin-bottom:15px;line-height:1.4;">
+      Salva i tuoi dati una sola volta per ordinare subito senza riscriverli nel carrello.
+    </p>
+    <div class="form-group">
+      <label>Nome e Cognome *</label>
+      <input type="text" id="profileName" placeholder="Es. Mario Rossi">
+    </div>
+    <div class="form-group">
+      <label>Numero di Telefono *</label>
+      <input type="tel" id="profilePhone" inputmode="tel" maxlength="16" placeholder="Es. 333 1234567" oninput="onProfilePhoneInputLive(this)">
+      <span id="profilePhoneHint" class="phone-hint">Inserisci un numero valido di 9 o 10 cifre (es. 333 1234567)</span>
+    </div>
+    <div class="form-group">
+      <label>Indirizzo di Consegna predefinito (Via / Piazza e Civico)</label>
+      <div style="display:flex;gap:8px;">
+        <input type="text" id="profileStreet" placeholder="Via o Piazza" style="flex:3;">
+        <input type="text" id="profileNumber" placeholder="N. Civico" style="flex:1;">
+      </div>
+      <button type="button" class="gps-btn" id="profileGpsBtn" onclick="getProfileGPSLocation()">
+        <i class="fas fa-location-crosshairs"></i> Rileva Posizione GPS
+      </button>
+    </div>
+    <div class="form-group">
+      <label>Note predefinite (citofono, scala, piano...)</label>
+      <textarea id="profileNotes" rows="2" placeholder="Es. Citofono Rossi, 2° piano..."></textarea>
+    </div>
+    <div class="form-group">
+      <div class="privacy-checkbox">
+        <input type="checkbox" id="profilePrivacyConsent">
+        <label for="profilePrivacyConsent">Ho letto e accetto la <a onclick="openPrivacyModal()">Privacy Policy</a> *</label>
+      </div>
+    </div>
+    <button type="button" class="checkout-btn-3d" onclick="saveProfileLogin()">
+      <i class="fas fa-check-circle"></i> <span id="profileSaveBtnText">Salva e Accedi</span>
+    </button>
+    <button type="button" id="profileLogoutBtn" class="logout-profile-btn" style="display:none;" onclick="logoutProfile()">
+      <i class="fas fa-sign-out-alt"></i> Esci dal profilo (Logout)
+    </button>
+  </div>
+</div>
+
+<!-- MODALE CARRELLO -->
+<div class="modal-3d" id="cartModal" onclick="if(event.target===this)closeCart()"><div class="modal-content-3d" onclick="event.stopPropagation()"><div class="modal-header"><h2><i class="fas fa-shopping-cart"></i> <span data-i18n="your_order">Il Tuo Ordine</span></h2><button type="button" class="close-btn-3d" onclick="closeCart()">×</button></div><div id="cartItems"></div><div id="cartItemsClearWrap" style="display:none;"><button type="button" class="clear-cart-btn" id="clearCartBtn" onclick="clearCart()"><i class="fas fa-trash-alt"></i> <span data-i18n="clear_cart">Svuota Carrello</span></button></div><div class="delivery-fee-row" id="deliveryFeeRow" style="display:none;"><span class="delivery-fee-label"><i class="fas fa-motorcycle"></i> <span data-i18n="delivery_fee">Costo fattorino</span></span><span class="delivery-fee-value" id="deliveryFeeValue">€0.00</span></div><div class="distance-info" id="distanceInfo" style="display:none;"><div class="distance-info-text" id="distanceText">📍 Distanza: -- km</div></div><div class="cart-total-3d" id="cartTotalSection" style="display:none;"><span class="cart-total-label" data-i18n="total">Totale</span><span class="cart-total-amount" id="totalAmount">€0.00</span></div><div class="order-type-toggle" id="orderTypeToggle" style="display:none;"><div class="type-option" id="typeDelivery" onclick="selectOrderType('delivery')"><i class="fas fa-motorcycle"></i> <span data-i18n="delivery_short">Consegna a domicilio</span></div><div class="type-option" id="typePickup" onclick="selectOrderType('pickup')"><i class="fas fa-store"></i> <span data-i18n="pickup_short">Ritiro in pizzeria</span></div></div><div class="customer-form" id="customerForm" style="display:none;">
+<h3><i class="fas fa-id-card"></i> <span data-i18n="your_data">Dati Ordine</span></h3>
 <div class="form-group">
 <label><i class="fas fa-clock"></i> <span data-i18n="time_label">Orario di</span> <span id="timeTypeLabel" data-i18n="delivery_short">consegna a domicilio</span></label>
 <div class="time-toggle">
@@ -631,7 +698,7 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
 <div class="form-group" id="addressGroup" style="display:none;"><label data-i18n="address_label">Indirizzo di Consegna (Via / Piazza e Civico) *</label><div style="display:flex;gap:8px;"><input type="text" id="customerStreet" placeholder="Via o Piazza" style="flex:3;" oninput="persistCheckoutCustomerProfile()"><input type="text" id="customerNumber" placeholder="N. Civico" style="flex:1;" oninput="persistCheckoutCustomerProfile()"></div><button class="gps-btn" id="gpsBtn" onclick="getGPSLocation()"><i class="fas fa-location-crosshairs"></i> <span data-i18n="use_gps">Rileva Posizione GPS</span></button></div>
 <div class="form-group"><label data-i18n="notes_label">Note per la Cucina o il Fattorino (opzionale)</label><textarea id="customerNotes" rows="2" placeholder="Citofono, scala, piano, impasto ben cotto..." oninput="persistCheckoutCustomerProfile()"></textarea></div>
 <div aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9999px;top:-9999px;"><input type="text" id="honeypot" name="website" autocomplete="off" tabindex="-1"></div>
-<div class="form-group"><div class="privacy-checkbox"><input type="checkbox" id="privacyConsent" required><label for="privacyConsent"><span data-i18n="privacy_accept">Ho letto e accetto la</span> <a onclick="openPrivacyModal()" data-i18n="privacy_policy">Privacy Policy</a> *</label></div></div></div><button class="clear-cart-btn" id="clearCartBtn" style="display:none;" onclick="clearCart()"><i class="fas fa-trash-alt"></i> <span data-i18n="clear_cart">Svuota Carrello</span></button><button class="checkout-btn-3d" id="checkoutBtn" style="display:none;" onclick="confirmAndSendOrder()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_order">Invia Ordine</span></button></div></div>
+<div class="form-group"><div class="privacy-checkbox"><input type="checkbox" id="privacyConsent" required><label for="privacyConsent"><span data-i18n="privacy_accept">Ho letto e accetto la</span> <a onclick="openPrivacyModal()" data-i18n="privacy_policy">Privacy Policy</a> *</label></div></div></div><button class="checkout-btn-3d" id="checkoutBtn" style="display:none;" onclick="confirmAndSendOrder()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_order">Invia Ordine</span></button></div></div>
 
 <div class="modal-3d" id="reviewModal"><div class="modal-content-3d"><div class="modal-header"><h2><i class="fas fa-star"></i> <span data-i18n="leave_review">Lascia una Recensione</span></h2><button class="close-btn-3d" onclick="closeReviewModal()">×</button></div><div class="form-group"><label data-i18n="how_many_stars">Quante stelle? ⭐</label><div class="stars-input" id="starsInput"><span class="star" data-value="1" onclick="selectStar(1)">★</span><span class="star" data-value="2" onclick="selectStar(2)">★</span><span class="star" data-value="3" onclick="selectStar(3)">★</span><span class="star" data-value="4" onclick="selectStar(4)">★</span><span class="star" data-value="5" onclick="selectStar(5)">★</span></div></div><div class="form-group"><label data-i18n="your_name">Nome e Cognome</label><input type="text" id="reviewName" placeholder="Es. Mario Rossi"></div><div class="form-group"><label data-i18n="your_opinion">La tua opinione</label><textarea class="review-textarea" id="reviewText" placeholder="Scrivi qui la tua esperienza con la pizza..."></textarea></div><div class="form-group"><label data-i18n="order_number">Numero Ordine</label><input type="text" id="reviewOrderId" readonly style="opacity:.7;"></div><button class="review-submit-btn" onclick="submitReview()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_review">Invia Recensione</span></button></div></div>
 
@@ -644,11 +711,11 @@ const translations = {
 it: {
 closed: "🔴 CHIUSO", open: "🟢 APERTO",
 menu_title: "Il Nostro Menu", quick_access: "Accesso Rapido", call: "Chiama", navigate: "Mappa",
-cart: "Carrello", orders: "I Miei Ordini", back_btn: "Torna al Menu", search_placeholder: "Cerca pizza, fritto o bevanda...",
+cart: "Carrello", orders: "Ordini", back_btn: "Torna al Menu", search_placeholder: "Cerca pizza, fritto o bevanda...",
 my_orders: "📦 I Miei Ordini", orders_info: "Visualizzi solo gli ultimi 5 ordini recenti.",
 clear_history: "Cancella Storico Locale", reviews: "⭐ Le Nostre Recensioni", privacy_policy: "Privacy Policy",
 your_order: "Il Tuo Ordine", delivery_fee: "Costo fattorino", total: "Totale", delivery_short: "Consegna a domicilio",
-pickup_short: "Ritiro in pizzeria", your_data: "Dati Cliente", time_label: "Orario di", asap: "⚡ Prima possibile",
+pickup_short: "Ritiro in pizzeria", your_data: "Dati Ordine", time_label: "Orario di", asap: "⚡ Prima possibile",
 choose_time: "🕐 Scegli Orario", select_time: "Seleziona orario desiderato:", select_date: "Seleziona il giorno:",
 no_available_dates: "⚠️ Nessun giorno disponibile nei prossimi 7 giorni", select_valid_date: "⚠️ Seleziona una data valida",
 name_label: "Nome e Cognome *", phone_label: "Numero di Telefono *",
@@ -836,6 +903,152 @@ function onPhoneInputLive(inputEl){
   }
 }
 
+function onProfilePhoneInputLive(inputEl){
+  if(!inputEl)return;
+  const hint=document.getElementById('profilePhoneHint');
+  const val=inputEl.value.trim();
+  if(!val){
+    inputEl.classList.remove('input-invalid');
+    if(hint){
+      hint.classList.remove('error');
+      hint.textContent='Inserisci un numero valido di 9 o 10 cifre (es. 333 1234567)';
+    }
+    return;
+  }
+  const ok=isValidItalianPhone(val);
+  inputEl.classList.toggle('input-invalid',!ok);
+  if(hint){
+    if(ok){
+      hint.classList.remove('error');
+      hint.textContent='✅ Numero valido';
+    }else{
+      hint.classList.add('error');
+      hint.textContent='⚠️ Numero incompleto o non valido (servono almeno 9-10 cifre)';
+    }
+  }
+}
+
+/* ====== GESTIONE LOGIN / PROFILO FUORI DAL CARRELLO ====== */
+function getSavedProfile(){
+  try{
+    const raw=localStorage.getItem(CHECKOUT_PROFILE_KEY);
+    if(!raw)return null;
+    const p=JSON.parse(raw);
+    if(p && (p.name || p.phone))return p;
+  }catch(e){}
+  return null;
+}
+
+function updateProfileIndicators(){
+  const p=getSavedProfile();
+  const isLogged=Boolean(p && p.name);
+  const firstName=isLogged ? p.name.trim().split(/\s+/)[0] : 'Accedi';
+
+  const quickBtn=document.getElementById('quickProfileBtn');
+  const quickLabel=document.getElementById('quickProfileLabel');
+  if(quickBtn && quickLabel){
+    quickBtn.classList.toggle('is-logged',isLogged);
+    quickLabel.textContent=isLogged ? firstName : 'Accedi';
+  }
+}
+
+function openProfileModal(){
+  const p=getSavedProfile();
+  const isLogged=Boolean(p && p.name);
+  const titleEl=document.getElementById('profileModalTitle');
+  const saveTextEl=document.getElementById('profileSaveBtnText');
+  const logoutBtn=document.getElementById('profileLogoutBtn');
+
+  if(titleEl)titleEl.textContent=isLogged ? 'Il Tuo Profilo' : 'Accedi / Registrati';
+  if(saveTextEl)saveTextEl.textContent=isLogged ? 'Aggiorna Dati' : 'Salva e Accedi';
+  if(logoutBtn)logoutBtn.style.display=isLogged ? 'flex' : 'none';
+
+  document.getElementById('profileName').value=p?.name||'';
+  document.getElementById('profilePhone').value=p?.phone||'';
+  document.getElementById('profileStreet').value=p?.street||'';
+  document.getElementById('profileNumber').value=p?.number||'';
+  document.getElementById('profileNotes').value=p?.notes||'';
+  document.getElementById('profilePrivacyConsent').checked=Boolean(p?.privacyAccepted || isLogged);
+  onProfilePhoneInputLive(document.getElementById('profilePhone'));
+
+  document.getElementById('profileModal').classList.add('active');
+}
+
+function closeProfileModal(){
+  document.getElementById('profileModal').classList.remove('active');
+}
+
+async function getProfileGPSLocation(){
+  const b=document.getElementById('profileGpsBtn');
+  if(!navigator.geolocation){showToast('GPS non disponibile');return;}
+  b.innerHTML='<i class="fas fa-spinner fa-spin"></i>...';
+  try{
+    const pos=await new Promise((r,j)=>navigator.geolocation.getCurrentPosition(r,j,{enableHighAccuracy:true,timeout:15000}));
+    const{latitude,longitude}=pos.coords;
+    window.customerGPSLat=latitude;
+    window.customerGPSLng=longitude;
+    const res=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`);
+    const d=await res.json(),a=d.address;
+    document.getElementById('profileStreet').value=a.road||a.pedestrian||'';
+    document.getElementById('profileNumber').value=a.house_number||'';
+    showToast(t('gps_ok'));
+  }catch(e){showToast(t('gps_fail'));}
+  finally{b.innerHTML='<i class="fas fa-location-crosshairs"></i> Rileva Posizione GPS';}
+}
+
+function saveProfileLogin(){
+  const name=document.getElementById('profileName').value.trim();
+  const phoneInput=document.getElementById('profilePhone');
+  const phone=phoneInput.value.trim();
+  const street=document.getElementById('profileStreet').value.trim();
+  const number=document.getElementById('profileNumber').value.trim();
+  const notes=document.getElementById('profileNotes').value.trim();
+  const privacy=document.getElementById('profilePrivacyConsent').checked;
+
+  if(!name){showToast(t('fill_name'));document.getElementById('profileName').focus();return;}
+  if(!isValidItalianPhone(phone)){
+    onProfilePhoneInputLive(phoneInput);
+    showToast(t('invalid_phone'));
+    phoneInput.focus();
+    return;
+  }
+  if(!privacy){showToast(t('accept_privacy'));return;}
+
+  const profile={
+    name,
+    phone,
+    street,
+    number,
+    notes,
+    privacyAccepted:true,
+    lat:window.customerGPSLat||null,
+    lng:window.customerGPSLng||null
+  };
+  localStorage.setItem(CHECKOUT_PROFILE_KEY,JSON.stringify(profile));
+  hydrateCheckoutCustomerProfile();
+  updateProfileIndicators();
+  closeProfileModal();
+  showToast(`✅ Ciao ${name.split(' ')[0]}, dati salvati!`);
+}
+
+async function logoutProfile(){
+  const ok=await showConfirm('Vuoi uscire dal profilo e cancellare i dati salvati su questo dispositivo?');
+  if(!ok)return;
+  localStorage.removeItem(CHECKOUT_PROFILE_KEY);
+  ['customerName','customerPhone','customerStreet','customerNumber','customerNotes',
+   'profileName','profilePhone','profileStreet','profileNumber','profileNotes'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el)el.value='';
+  });
+  const pcb=document.getElementById('privacyConsent');if(pcb)pcb.checked=false;
+  const ppcb=document.getElementById('profilePrivacyConsent');if(ppcb)ppcb.checked=false;
+  window.customerGPSLat=null;
+  window.customerGPSLng=null;
+  updateProfileIndicators();
+  closeProfileModal();
+  showToast('👋 Sei uscito dal profilo');
+}
+
 function triggerHomeLogoFade(){
   const el=document.getElementById('logoFadeEntry');
   const banner=document.getElementById('installHomeBanner');
@@ -874,48 +1087,35 @@ function persistCheckoutCustomerProfile(){
       phone: phoneVal || prev.phone || '',
       street: streetVal || (orderType==='pickup' ? (prev.street||'') : ''),
       number: numberVal || (orderType==='pickup' ? (prev.number||'') : ''),
-      notes: notesVal || prev.notes || ''
+      notes: notesVal || prev.notes || '',
+      privacyAccepted: prev.privacyAccepted || Boolean(document.getElementById('privacyConsent')?.checked),
+      lat: window.customerGPSLat || prev.lat || null,
+      lng: window.customerGPSLng || prev.lng || null
     };
     localStorage.setItem(CHECKOUT_PROFILE_KEY, JSON.stringify(profile));
+    updateProfileIndicators();
   }catch(e){}
 }
 
 function hydrateCheckoutCustomerProfile(){
   try{
-    const raw=localStorage.getItem(CHECKOUT_PROFILE_KEY);
-    if(!raw)return;
-    const p=JSON.parse(raw);
-    if(p.name && document.getElementById('customerName') && !document.getElementById('customerName').value) document.getElementById('customerName').value=p.name;
-    if(p.phone && document.getElementById('customerPhone') && !document.getElementById('customerPhone').value){
+    const p=getSavedProfile();
+    if(!p)return;
+    if(p.name && document.getElementById('customerName')) document.getElementById('customerName').value=p.name;
+    if(p.phone && document.getElementById('customerPhone')){
       document.getElementById('customerPhone').value=p.phone;
       onPhoneInputLive(document.getElementById('customerPhone'));
     }
-    if(p.street && document.getElementById('customerStreet') && !document.getElementById('customerStreet').value) document.getElementById('customerStreet').value=p.street;
-    if(p.number && document.getElementById('customerNumber') && !document.getElementById('customerNumber').value) document.getElementById('customerNumber').value=p.number;
-    if(p.notes && document.getElementById('customerNotes') && !document.getElementById('customerNotes').value) document.getElementById('customerNotes').value=p.notes;
+    if(p.street && document.getElementById('customerStreet')) document.getElementById('customerStreet').value=p.street;
+    if(p.number && document.getElementById('customerNumber')) document.getElementById('customerNumber').value=p.number;
+    if(p.notes && document.getElementById('customerNotes')) document.getElementById('customerNotes').value=p.notes;
+    if(p.privacyAccepted && document.getElementById('privacyConsent')) document.getElementById('privacyConsent').checked=true;
+    if(p.lat && p.lng && !window.customerGPSLat){
+      window.customerGPSLat=p.lat;
+      window.customerGPSLng=p.lng;
+    }
   }catch(e){}
 }
-
-function exitRegistration(){
-  persistCheckoutCustomerProfile();
-  closeCart();
-  showToast('Uscito dalla registrazione');
-}
-
-function handleCartBackdropClick(event){
-  if(event && event.target && event.target.id==='cartModal'){
-    exitRegistration();
-  }
-}
-
-document.addEventListener('keydown',function(e){
-  if(e.key==='Escape'){
-    const cartModal=document.getElementById('cartModal');
-    if(cartModal && cartModal.classList.contains('active')){
-      exitRegistration();
-    }
-  }
-});
 
 let statusListener=null,servicesListener=null,versionListener=null;
 function startStatusListener(){
@@ -1099,6 +1299,7 @@ return true;
 document.addEventListener('DOMContentLoaded',()=>{
 triggerHomeLogoFade();
 hydrateCheckoutCustomerProfile();
+updateProfileIndicators();
 if(!localStorage.getItem('cookies_accepted'))document.getElementById('cookieBanner').style.display='block';
 applyTranslations();
 const hasCache=loadFromCache();
@@ -1188,7 +1389,7 @@ try{localStorage.setItem('pizzeria_cart_v3',JSON.stringify(cart))}catch(e){}
 
 function updateNavLiveDot(hasActive){const d=document.getElementById('navLiveDot');if(d)d.style.display=hasActive?'block':'none'}
 function updateNavLiveDotOld(){try{const o=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');const hasActive=o.some(x=>isOrderActive(x.status,x.type));updateNavLiveDot(hasActive)}catch(e){updateNavLiveDot(false)}}
-async function clearCart(){if(!cart.length)return;const ok=await showConfirm(t('empty_cart_confirm'));if(!ok)return;cart=[];hasSelectedDeliveryType=false;updateCartBadge();closeCart();showToast(t('cart_emptied'))}
+async function clearCart(){if(!cart.length)return;const ok=await showConfirm(t('empty_cart_confirm'));if(!ok)return;cart=[];hasSelectedDeliveryType=false;updateCartBadge();openCart();showToast(t('cart_emptied'))}
 function calculateDistance(a,b,c,d){const R=6371,dL=(c-a)*Math.PI/180,dN=(d-b)*Math.PI/180;const x=Math.sin(dL/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dN/2)**2;return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x))}
 function computeDeliveryFee(dist){const bf=parseFloat(appData.settings.deliveryBaseFee)||3,mr=parseFloat(appData.settings.deliveryMaxRadius)||4,er=parseFloat(appData.settings.deliveryExtraRadius)||6,ef=parseFloat(appData.settings.deliveryExtraFee)||2;if(dist===null)return{fee:bf,outOfRange:false,withExtra:false};if(dist>er)return{fee:0,outOfRange:true,withExtra:false};if(dist>mr)return{fee:bf+ef,outOfRange:false,withExtra:true};return{fee:bf,outOfRange:false,withExtra:false}}
 
@@ -1298,7 +1499,6 @@ if(typ==='delivery'){
 }else{
   persistCheckoutCustomerProfile();
   document.getElementById('addressGroup').style.display='none';
-  window.customerGPSLat=null;window.customerGPSLng=null;
 }
 updateCartTotals();
 }
@@ -1343,11 +1543,12 @@ item.qty=newQty;updateCartBadge();openCart();
 
 function openCart(){
 hydrateCheckoutCustomerProfile();
-const m=document.getElementById('cartModal'),it=document.getElementById('cartItems'),ts=document.getElementById('cartTotalSection'),cb=document.getElementById('checkoutBtn'),cl=document.getElementById('clearCartBtn'),cf=document.getElementById('customerForm'),tt=document.getElementById('orderTypeToggle');
+updateProfileIndicators();
+const m=document.getElementById('cartModal'),it=document.getElementById('cartItems'),ts=document.getElementById('cartTotalSection'),cb=document.getElementById('checkoutBtn'),clWrap=document.getElementById('cartItemsClearWrap'),cf=document.getElementById('customerForm'),tt=document.getElementById('orderTypeToggle');
 if(!cart.length){
 hasSelectedDeliveryType=false;
 it.innerHTML=`<p style="text-align:center;color:#8a7a5a;padding:20px 0;">${t('empty_cart')}</p>`;
-ts.style.display='none';cb.style.display='none';cl.style.display='none';cf.style.display='none';tt.style.display='none';
+ts.style.display='none';cb.style.display='none';if(clWrap)clWrap.style.display='none';cf.style.display='none';tt.style.display='none';
 document.getElementById('deliveryFeeRow').style.display='none';document.getElementById('distanceInfo').style.display='none';
 }else{
 let h='';
@@ -1366,7 +1567,7 @@ const idx=item.originalIndex;
 h+=`<div class="cart-item-3d" style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid rgba(212,168,75,0.1);"><div style="flex:1;"><span class="cart-item-name">${item.name}</span><div style="display:flex;align-items:center;gap:10px;margin-top:4px;"><div class="qty-counter" style="transform:scale(0.85);transform-origin:left;"><button type="button" class="qty-btn minus" onclick="changeProductQtyInCart(${idx},-1)" style="width:28px;height:28px;font-size:0.85rem;">−</button><span class="qty-value" style="min-width:20px;">${item.qty||1}</span><button type="button" class="qty-btn" onclick="changeProductQtyInCart(${idx},1)" style="width:28px;height:28px;font-size:0.85rem;">+</button></div><span class="cart-item-price" style="font-size:0.95rem;">€${((item.price||0)*(item.qty||1)).toFixed(2)}</span></div></div><button onclick="removeProductFromCart(${idx})" style="background:rgba(248,113,113,0.15);color:#f87171;border:1px solid rgba(248,113,113,0.3);border-radius:8px;padding:8px 12px;font-size:0.75rem;font-weight:600;cursor:pointer;white-space:nowrap;">🗑️ Rimuovi</button></div>`;
 });
 });
-it.innerHTML=h;ts.style.display='flex';cl.style.display='flex';cf.style.display='block';tt.style.display='flex';
+it.innerHTML=h;ts.style.display='flex';if(clWrap)clWrap.style.display='block';cf.style.display='block';tt.style.display='flex';
 const de=appData.settings.deliveryEnabled!==false,pe=appData.settings.pickupEnabled!==false;
 document.getElementById('typeDelivery').classList.toggle('disabled',!de);document.getElementById('typePickup').classList.toggle('disabled',!pe);
 const isOpen=checkIfOpen();const btnAsap=document.getElementById('timeAsap');
@@ -1399,7 +1600,7 @@ if(!hasSelectedDeliveryType){
   document.getElementById('typeDelivery').classList.toggle('active',orderType==='delivery');
   document.getElementById('typePickup').classList.toggle('active',orderType==='pickup');
   if(orderType==='delivery'&&de){document.getElementById('addressGroup').style.display='block';hydrateCheckoutCustomerProfile();}
-  else{document.getElementById('addressGroup').style.display='none';if(orderType==='pickup'){window.customerGPSLat=null;window.customerGPSLng=null;}}
+  else{document.getElementById('addressGroup').style.display='none';}
 }
 }
 updateCartTotals();
@@ -1653,9 +1854,6 @@ customerLat:d.customerLat,customerLng:d.customerLng,status:d.isPreOrder?'preorde
 });
 localStorage.setItem('lastOrderTime',Date.now());saveOrderToLocal(d);startOrderStatusTracking();updateLiveTopOverlay();
 cart=[];hasSelectedDeliveryType=false;updateCartBadge();closeCart();
-['customerNotes'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=''});
-const pcb=document.getElementById('privacyConsent');if(pcb)pcb.checked=false;
-window.customerGPSLat=null;window.customerGPSLng=null;
 if(checkIfOpen())selectTimeMode('asap');
 showToast(d.isPreOrder?'✅ Pre-ordine inviato!':t('order_sent'));
 showHome();
@@ -1940,7 +2138,7 @@ list.querySelectorAll('.qty-btn,.add-btn-3d:not(.disabled-btn)').forEach(btn=>{b
 }
 
 function filterProducts(term){if(currentSearchCat)renderProductList(currentSearchCat,term||'')}
-function showHome(){document.getElementById('mainMenu').style.display='block';document.getElementById('productsView').style.display='none';document.getElementById('reviewsPublicView').style.display='none';document.getElementById('myOrdersView').style.display='none';currentSearchCat='';const globalInput=document.getElementById('globalSearchInput');if(globalInput)globalInput.value='';updateLiveTopOverlay();refreshInstallBannerVisibility();}
+function showHome(){document.getElementById('mainMenu').style.display='block';document.getElementById('productsView').style.display='none';document.getElementById('reviewsPublicView').style.display='none';document.getElementById('myOrdersView').style.display='none';currentSearchCat='';const globalInput=document.getElementById('globalSearchInput');if(globalInput)globalInput.value='';updateLiveTopOverlay();refreshInstallBannerVisibility();updateProfileIndicators();}
 function applyImages(){const HERO_FISSA="https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900&q=85&auto=format&fit=crop";const heroEl=document.getElementById('heroImg');if(heroEl){if(appData.images&&appData.images.hero&&appData.images.hero!==""){heroEl.src=appData.images.hero;}else{heroEl.src=HERO_FISSA;}}renderCategories();}
 setTimeout(updateNavLiveDotOld,500);
 
