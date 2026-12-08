@@ -690,9 +690,34 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 const storage = firebase.storage();
 
-firebase.auth().signInAnonymously()
-  .then(() => console.log('✅ Admin auth OK'))
-  .catch(e => console.error('❌ Admin auth Error:', e));
+const authReadyPromise = new Promise(resolve => {
+  firebase.auth().onAuthStateChanged(u => {
+    if (u) { console.log('✅ Admin auth OK'); resolve(u); }
+  });
+  firebase.auth().signInAnonymously().catch(e => {
+    console.error('❌ Admin auth Error:', e);
+    resolve(null);
+  });
+});
+async function ensureAuth() {
+  if (firebase.auth().currentUser) return firebase.auth().currentUser;
+  return await authReadyPromise;
+}
+
+function toLocalISODate(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getOrderItemsSubtotal(items) {
+  return (items || []).reduce((sum, i) => {
+    if (!i) return sum;
+    if (i.isPromo) return sum + (parseFloat(i.totalPrice) || 0);
+    return sum + (parseFloat(i.price) || 0) * (parseInt(i.qty, 10) || 1);
+  }, 0);
+}
 
 let ordersCache = {};
 let appData = {
@@ -775,7 +800,19 @@ input.onkeypress = (e) => { if (e.key === 'Enter') { cleanup(); resolve(input.va
 });
 }
 
-function sanitize(text) { return typeof text !== 'string' ? text : text.replace(/[<>]/g, '').trim(); }
+function sanitize(text) {
+  if (text === null || text === undefined) return '';
+  return String(text).replace(/[<>]/g, '').trim();
+}
+function escapeAttr(text) {
+  if (text === null || text === undefined) return '';
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 function sanitizeKey(key) { return key.toLowerCase().replace(/[^a-z0-9_]/g, ''); }
 
 function initNotificationSound() { try { notificationSound = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
@@ -899,12 +936,26 @@ document.getElementById('sidebar').classList.toggle('mobile-active');
 document.getElementById('sidebarOverlay').classList.toggle('active');
 }
 
+async function getStoredAdminPin() {
+  await ensureAuth();
+  const cfgSnap = await db.ref('admin_config/pin').once('value');
+  if (cfgSnap.exists() && cfgSnap.val()) return String(cfgSnap.val());
+  const legacySnap = await db.ref('settings/adminPin').once('value');
+  if (legacySnap.exists() && legacySnap.val()) {
+    const legacyPin = String(legacySnap.val());
+    await db.ref('admin_config/pin').set(legacyPin).catch(() => {});
+    await db.ref('settings/adminPin').remove().catch(() => {});
+    return legacyPin;
+  }
+  return "1234";
+}
+
 async function checkPin() {
 const pin = document.getElementById('pinInput').value.trim();
 if (!pin) { showToast('⚠️ Inserisci il PIN'); return; }
 try {
-const s = await db.ref('settings/adminPin').once('value');
-if (pin === (s.val() || "1234")) { localStorage.setItem('admin_logged_in', 'true'); enterAdmin(); } 
+const storedPin = await getStoredAdminPin();
+if (pin === storedPin) { localStorage.setItem('admin_logged_in', 'true'); enterAdmin(); } 
 else { document.getElementById('loginError').style.display = 'block'; document.getElementById('pinInput').value = ''; }
 } catch(e) { showToast('❌ Errore di connessione'); }
 }
@@ -929,8 +980,9 @@ document.getElementById('pinInput').value = ''; document.getElementById('loginEr
 if (wakeLock) { wakeLock.release(); wakeLock = null; }
 }
 
-function initApp() {
+async function initApp() {
 updateClock(); setInterval(updateClock, 1000);
+await ensureAuth();
 loadAllData(); setupOptimizedListeners(); renderPalettes(); applyCurrentPalette(); avviaControlloPreOrdini();
 initSystemNotifications().then(() => setTimeout(updateNotifStatus, 800));
 }
@@ -999,7 +1051,11 @@ db.ref('images').once('value'), db.ref('branding').once('value'), db.ref('promot
 if (cats.exists()) { appData.categories = cats.val(); renderCategories(); renderMenu(); populatePromoProductSelect(); }
 if (menu.exists()) { appData.menu = menu.val(); renderMenu(); populatePromoProductSelect(); }
 if (settings.exists()) { appData.settings = { ...appData.settings, ...settings.val() }; loadSettings(); }
-if (images.exists()) appData.images = images.val();
+if (images.exists()) {
+  appData.images = images.val();
+  const heroPrev = document.getElementById('heroPreview');
+  if (heroPrev && appData.images.hero) { heroPrev.src = appData.images.hero; heroPrev.style.display = 'block'; }
+}
 if (branding.exists()) { appData.branding = { ...appData.branding, ...branding.val() }; loadBranding(); }
 if (promos.exists()) { appData.promotions = promos.val(); renderPromotions(); }
 if (drivers.exists()) { driversList = drivers.val() || {}; renderDrivers(driversList); }
@@ -1027,15 +1083,17 @@ function calcolaCostoConsegna(order) {
         const lat = order.customerLat || (order.coords && order.coords.lat);
         const lng = order.customerLng || (order.coords && order.coords.lng);
 
-        if (!lat || !lng) return baseFee;
+        if (!lat || !lng) {
+            const existingFee = parseFloat(order.deliveryFee);
+            return !isNaN(existingFee) && existingFee > 0 ? existingFee : baseFee;
+        }
         const pizzeriaLat = parseFloat(settings.pizzeriaLat) || 0;
         const pizzeriaLng = parseFloat(settings.pizzeriaLng) || 0;
         if (pizzeriaLat === 0 || pizzeriaLng === 0) return baseFee;
         
         const dist = calcolaDistanza(pizzeriaLat, pizzeriaLng, lat, lng);
         if (dist <= maxRadius) return baseFee;
-        if (dist <= extraRadius) return baseFee + extraFee;
-        return 0;
+        return baseFee + extraFee;
     } catch(e) { return 3.00; }
 }
 
@@ -1044,26 +1102,34 @@ async function trasformaInOrdine(orderId) {
   if (!order || order.status !== 'preorder') return;
   let deliveryFee = 0;
   if (order.type === 'delivery') deliveryFee = calcolaCostoConsegna(order);
-  const subtotale = order.items ? order.items.reduce((s,i)=>s+(parseFloat(i.price||0)*(parseInt(i.qty||1))),0) : 0;
+  const subtotale = getOrderItemsSubtotal(order.items);
   const finalTotal = subtotale + deliveryFee;
-  await db.ref(`ordini/${orderId}`).update({
-    status:'new', isPreOrder:false, trasformatoIl:Date.now(),
-    customerName:order.customerName||'', customerPhone:order.customerPhone||'',
-    address:order.address||'', type:order.type||'pickup',
-    items:order.items||[], productsTotal:subtotale,
-    deliveryFee:deliveryFee, finalTotal:finalTotal,
-    scheduledTime:order.scheduledTime||'Prima possibile',
-    notes:order.notes||'',
-    stampato_130:null, stampato_131:null, stampato_annullato:null,
-    richiestaRistampa_130:null, richiestaRistampa_131:null, ristampa:null
+
+  const txResult = await db.ref(`ordini/${orderId}`).transaction(current => {
+    if (!current || current.status !== 'preorder') return;
+    current.status = 'new';
+    current.isPreOrder = false;
+    current.trasformatoIl = Date.now();
+    current.productsTotal = subtotale;
+    current.deliveryFee = deliveryFee;
+    current.finalTotal = finalTotal;
+    current.stampato_130 = null;
+    current.stampato_131 = null;
+    current.stampato_annullato = null;
+    current.richiestaRistampa_130 = null;
+    current.richiestaRistampa_131 = null;
+    current.ristampa = null;
+    return current;
   });
-  order.status='new'; order.isPreOrder=false; order.deliveryFee=deliveryFee; order.finalTotal=finalTotal;
+
+  if (!txResult.committed) return;
+  order.status = 'new'; order.isPreOrder = false; order.deliveryFee = deliveryFee; order.finalTotal = finalTotal;
   showToast(`✅ Pre-ordine ${order.orderId} trasformato!`); 
   renderOrders(ordersCache); notifyClients();
 }
 
 async function trasformaTuttiPreOrdini() {
-const oggi = new Date().toISOString().split('T')[0];
+const oggi = toLocalISODate();
 const preOrders = Object.values(ordersCache).filter(o => o.status === 'preorder' && (!o.scheduledDate || o.scheduledDate >= oggi));
 if (!preOrders.length) { showToast('❌ Nessun pre-ordine da trasformare'); return; }
 if (!await showConfirm(`✅ Trasformare ${preOrders.length} pre-ordini?`, 'Diventeranno ordini attivi e verranno stampati.')) return;
@@ -1086,7 +1152,7 @@ async function ristampaOrdine(id){
 
 function avviaControlloPreOrdini() {
 setInterval(async () => {
-const oggi = new Date().toISOString().split('T')[0]; const now = new Date();
+const oggi = toLocalISODate(); const now = new Date();
 for (const [id, order] of Object.entries(ordersCache)) {
 if (order.status === 'preorder' && order.scheduledDate === oggi) {
 let deveTrasformare = false;
@@ -1106,14 +1172,15 @@ async function accettaOrdine(id) {
     const order = ordersCache[id];
     if (!order) return;
     let deliveryFee = 0;
-    let finalTotal = order.finalTotal || 0;
+    const subtotale = getOrderItemsSubtotal(order.items);
+    let finalTotal = subtotale;
     if (order.type === 'delivery') {
         deliveryFee = calcolaCostoConsegna(order);
-        const subtotale = order.items ? order.items.reduce((sum, i) => sum + (parseFloat(i.price) || 0) * (parseInt(i.qty) || 1), 0) : 0;
         finalTotal = subtotale + deliveryFee;
     }
-    await db.ref('ordini/' + id).update({ status: 'accettato', accettatoIl: Date.now(), deliveryFee: deliveryFee, finalTotal: finalTotal });
+    await db.ref('ordini/' + id).update({ status: 'accettato', accettatoIl: Date.now(), productsTotal: subtotale, deliveryFee: deliveryFee, finalTotal: finalTotal });
     order.status = 'accettato';
+    order.productsTotal = subtotale;
     order.deliveryFee = deliveryFee;
     order.finalTotal = finalTotal;
     showToast('✅ Ordine accettato!'); 
@@ -1207,14 +1274,23 @@ let itemsHtml = '';
 if (o.items && Array.isArray(o.items)) {
     const grouped = {};
     o.items.forEach(i => {
-        const cat = (i.cat || 'Altro').toUpperCase();
+        if (!i) return;
+        const cat = i.isPromo ? 'PROMOZIONI' : (i.cat || 'Altro').toUpperCase();
         if (!grouped[cat]) grouped[cat] = [];
         grouped[cat].push(i);
     });
     for (const cat in grouped) {
-        itemsHtml += `<div class="order-cat-title">${cat}</div>`;
+        itemsHtml += `<div class="order-cat-title">${escapeAttr(cat)}</div>`;
         grouped[cat].forEach(i => {
-            itemsHtml += `<div class="order-item-row"><span>${sanitize(i.name)} x${i.qty}</span><span>€${(parseFloat(i.price) * parseInt(i.qty)).toFixed(2)}</span></div>`;
+            if (i.isPromo) {
+                const subProducts = (i.products || []).map(sp => `${parseInt(sp.qty, 10) || 1}x ${escapeAttr(sp.name || '')}`).join(', ');
+                itemsHtml += `<div class="order-item-row"><span>🎁 ${escapeAttr(i.promoTitle || 'Promozione')}</span><span>€${(parseFloat(i.totalPrice) || 0).toFixed(2)}</span></div>`;
+                if (subProducts) itemsHtml += `<div style="font-size:0.75rem;color:#c9b896;padding-left:8px;margin-bottom:3px;">↳ ${subProducts}</div>`;
+            } else {
+                const q = parseInt(i.qty, 10) || 1;
+                const pr = parseFloat(i.price) || 0;
+                itemsHtml += `<div class="order-item-row"><span>${escapeAttr(i.name || '')} x${q}</span><span>€${(pr * q).toFixed(2)}</span></div>`;
+            }
         });
     }
 }
@@ -1286,11 +1362,6 @@ try { await db.ref('ordini/' + id).remove(); await db.ref('comande_stampate/' + 
 }
 
 function setupOptimizedListeners() {
-db.ref('ordini').orderByChild('timestamp').limitToLast(50).once('value', snap => {
-snap.forEach(c => { ordersCache[c.key] = { id: c.key, ...c.val() }; });
-isFirstLoad = false;
-renderOrders(ordersCache);
-});
 db.ref('ordini').orderByChild('timestamp').limitToLast(50).on('value', snap => {
 const newOrders = {}, changed = [], added = [];
 snap.forEach(c => {
@@ -1335,7 +1406,7 @@ ordersCache = newOrders;
 isFirstLoad = false;
 renderOrders(ordersCache);
 });
-db.ref('recensioni').orderByChild('timestamp').limitToLast(50).on('value', loadReviews);
+db.ref('recensioni').orderByChild('timestamp').limitToLast(50).on('value', s => loadReviews(s));
 db.ref('settings').on('value', s => { if (s.exists()) { appData.settings = { ...appData.settings, ...s.val() }; loadSettings(); applyCurrentPalette(); updateGlobalHeaderStatus(); } });
 }
 
@@ -1380,8 +1451,8 @@ document.getElementById('bap').onclick = () => { document.body.removeChild(ov); 
 });
 }
 
-function loadReviews() {
-db.ref('recensioni').orderByChild('timestamp').limitToLast(50).once('value', s => {
+function loadReviews(existingSnap) {
+const renderSnap = s => {
 const revs = []; let ts = 0, c = 0, pc = 0;
 s.forEach(ch => { const r = ch.val(); revs.push({ id: ch.key, ...r }); ts += r.stars; c++; if (r.status === 'pending') pc++; });
 revs.sort((a, b) => b.timestamp - a.timestamp);
@@ -1392,14 +1463,22 @@ const b = document.getElementById('pendingReviewsBadge'); if (pc > 0) { b.textCo
 const f = currentReviewFilter !== 'all' ? revs.filter(r => r.status === currentReviewFilter) : revs;
 const l = document.getElementById('reviewsList');
 if (!f.length) { l.innerHTML = '<p style="color:#8a7a5a;text-align:center;padding:30px;">Nessuna recensione</p>'; return; }
-l.innerHTML = f.map(r => `<div class="review-card"><div class="header"><span class="name">${sanitize(r.name)}</span><span style="color:#8a7a5a;font-size:0.8rem;">${new Date(r.timestamp).toLocaleDateString('it-IT',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div><div class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</div><div class="text">${sanitize(r.text)}</div><div class="actions">${r.status==='pending'?`<button class="btn-approve" onclick="updateReviewStatus('${r.id}','approved')">Approva</button><button class="btn-reject" onclick="updateReviewStatus('${r.id}','rejected')">Rifiuta</button>`:''}<button class="btn-delete" onclick="deleteReview('${r.id}')">Elimina</button></div></div>`).join('');
-});
+l.innerHTML = f.map(r => `<div class="review-card"><div class="header"><span class="name">${escapeAttr(r.name)}</span><span style="color:#8a7a5a;font-size:0.8rem;">${new Date(r.timestamp).toLocaleDateString('it-IT',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div><div class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</div><div class="text">${escapeAttr(r.text)}</div><div class="actions">${r.status==='pending'?`<button class="btn-approve" onclick="updateReviewStatus('${r.id}','approved')">Approva</button><button class="btn-reject" onclick="updateReviewStatus('${r.id}','rejected')">Rifiuta</button>`:''}<button class="btn-delete" onclick="deleteReview('${r.id}')">Elimina</button></div></div>`).join('');
+};
+if (existingSnap && typeof existingSnap.forEach === 'function') { renderSnap(existingSnap); return; }
+db.ref('recensioni').orderByChild('timestamp').limitToLast(50).once('value', renderSnap);
 }
 function filterReviews(f, el) { currentReviewFilter = f; document.querySelectorAll('.review-filter-tab').forEach(t => t.classList.remove('active')); if(el) el.classList.add('active'); loadReviews(); }
 function updateReviewStatus(id, st) { db.ref('recensioni/'+id).update({status:st}).then(()=>{ showToast(st==='approved'?'✅ Approvata':'❌ Rifiutata'); loadReviews(); }); }
 async function deleteReview(id) { if(!await showConfirm('Eliminare Recensione?','Irreversibile.')) return; db.ref('recensioni/'+id).remove(); showToast('🗑️ Eliminata'); loadReviews(); }
 
-function loadBranding() { document.getElementById('brandName').value = appData.branding.name||''; document.getElementById('brandSubtitle').value = appData.branding.subtitle||''; document.getElementById('brandCity').value = appData.branding.city||''; }
+function loadBranding() {
+  document.getElementById('brandName').value = appData.branding.name||'';
+  document.getElementById('brandSubtitle').value = appData.branding.subtitle||'';
+  document.getElementById('brandCity').value = appData.branding.city||'';
+  const logoPrev = document.getElementById('logoPreview');
+  if (logoPrev && appData.branding.logoUrl) { logoPrev.src = appData.branding.logoUrl; logoPrev.style.display = 'block'; }
+}
 function saveBranding() { db.ref('branding').update({ name: sanitize(document.getElementById('brandName').value)||"Antica Pizzeria Grasso", subtitle: sanitize(document.getElementById('brandSubtitle').value)||"Tradizione", city: sanitize(document.getElementById('brandCity').value)||"Manfredonia" }).then(()=>{ showToast('✅ Salvato'); notifyClients(); }); }
 
 async function uploadLogo(input) {
@@ -1422,7 +1501,7 @@ async function uploadLogo(input) {
 function renderPromotions() {
 const l = document.getElementById('promotionsList'); const ps = Object.entries(appData.promotions||{});
 if (!ps.length) { l.innerHTML = '<p style="color:#8a7a5a;text-align:center;padding:20px;">Nessuna promozione</p>'; return; }
-const td = new Date().toISOString().split('T')[0];
+const td = toLocalISODate();
 l.innerHTML = ps.map(([id, p]) => {
 const u = p.currentUses||0, lf = p.maxUses-u; let st='', sc='';
 if (!p.active) { st='Off'; sc='promo-expired'; } else if (u>=p.maxUses) { st='Esaurita'; sc='promo-expired'; } else if (p.startDate>td) { st='In attesa'; sc='promo-pending'; } else if (p.endDate<td) { st='Scaduta'; sc='promo-expired'; } else { st='Attiva'; sc='promo-active'; }
@@ -1454,7 +1533,7 @@ c.innerHTML = '<div style="color:var(--gold);font-weight:700;margin-bottom:10px;
 function removePromoProduct(i) { tempPromoProducts.splice(i,1); renderPromoProductsPreview(); }
 function createPromotion() {
 const t = sanitize(document.getElementById('newPromoTitle').value), m = sanitize(document.getElementById('newPromoMessage').value), s = document.getElementById('newPromoStart').value, e = document.getElementById('newPromoEnd').value, mx = parseInt(document.getElementById('newPromoMaxUses').value), dp = parseFloat(document.getElementById('newPromoDiscountPercent').value) || 0;
-if (!t||!s||!e||!mx||s>e||!tempPromoProducts.length||mx<1||s<new Date().toISOString().split('T')[0]) { showToast('⚠️ Controlla i dati'); return; }
+if (!t||!s||!e||!mx||s>e||!tempPromoProducts.length||mx<1||s<toLocalISODate()) { showToast('⚠️ Controlla i dati'); return; }
 db.ref('promotions/promo_'+Date.now()).set({ title:t, message:m, startDate:s, endDate:e, maxUses:mx, currentUses:0, active:true, products:tempPromoProducts, discountPercent: dp, createdAt:Date.now() }).then(()=>{
 document.getElementById('newPromoTitle').value=''; document.getElementById('newPromoMessage').value=''; document.getElementById('newPromoStart').value=''; document.getElementById('newPromoEnd').value=''; document.getElementById('newPromoMaxUses').value='10'; document.getElementById('newPromoDiscountPercent').value=''; tempPromoProducts=[]; renderPromoProductsPreview(); showToast('✅ Promo creata!'); db.ref('promotions').once('value').then(sn=>{ appData.promotions=sn.val()||{}; renderPromotions(); }); notifyClients();
 });
@@ -1604,15 +1683,15 @@ let catIndex = 1;
 let sortedCategories = Object.keys(appData.categories).sort((a,b) => (appData.categories[a].order || 0) - (appData.categories[b].order || 0));
 
 sortedCategories.forEach(cat => {
-const ci = appData.categories[cat], pr = appData.menu[cat]||[], io = openCategories.has(cat), fp = pr.filter(p => p.name.toLowerCase().includes(st)||(p.desc||'').toLowerCase().includes(st));
+const ci = appData.categories[cat], pr = (appData.menu[cat]||[]).filter(Boolean), io = openCategories.has(cat), fp = pr.filter(p => p && ((p.name||'').toLowerCase().includes(st)||(p.desc||'').toLowerCase().includes(st)));
 if (st && !fp.length) return;
 const catNumLabel = `#${catIndex++} `;
-h += `<div class="admin-category-accordion ${io?'open':''}" id="accordion-${cat}"><div class="admin-category-header" onclick="toggleCategoryAccordion('${cat}')"><div class="admin-category-header-left"><div class="admin-category-header-icon"><i class="fas ${ci.icon||'fa-utensils'}"></i></div><span class="admin-category-header-title">${catNumLabel}${sanitize(ci.name)}</span></div><span class="admin-category-header-count">${pr.length}</span><button class="btn-add-product" onclick="event.stopPropagation();addProduct('${cat}')"><i class="fas fa-plus"></i></button></div><div class="admin-category-body">`;
+h += `<div class="admin-category-accordion ${io?'open':''}" id="accordion-${cat}"><div class="admin-category-header" onclick="toggleCategoryAccordion('${cat}')"><div class="admin-category-header-left"><div class="admin-category-header-icon"><i class="fas ${ci.icon||'fa-utensils'}"></i></div><span class="admin-category-header-title">${catNumLabel}${escapeAttr(ci.name)}</span></div><span class="admin-category-header-count">${pr.length}</span><button class="btn-add-product" onclick="event.stopPropagation();addProduct('${cat}')"><i class="fas fa-plus"></i></button></div><div class="admin-category-body">`;
 h += (st?fp:pr).map((p,idx) => {
-const oi = pr.indexOf(p), dis = p.disabled===true;
-return `<div class="admin-product-item ${dis?'disabled':''}"><div class="admin-product-header"><div style="display:flex;align-items:center;gap:10px;"><div class="toggle-switch ${dis?'closed':'on'}" style="transform:scale(0.8);transform-origin:left;" onclick="toggleProductAvailability('${cat}',${oi},this)"></div><span class="admin-product-name">${sanitize(p.name)} ${dis?'<span style="color:#f87171;font-size:0.8rem;">(ESAURITO)</span>':''}</span></div><button class="delete-product-btn" onclick="deleteProduct('${cat}',${oi})"><i class="fas fa-times"></i></button></div>
-<div class="admin-product-inputs"><div><input type="text" value="${sanitize(p.name)}" onchange="updateProduct('${cat}',${oi},'name',this.value)" placeholder="Nome 🇮🇹"></div><div><input type="text" value="${sanitize(p.name_en||'')}" onchange="updateProduct('${cat}',${oi},'name_en',this.value)" placeholder="Name 🇬🇧"></div><div><input type="text" value="${sanitize(p.name_de||'')}" onchange="updateProduct('${cat}',${oi},'name_de',this.value)" placeholder="Name 🇩🇪"></div>
-<div><input type="text" value="${sanitize(p.desc||'')}" onchange="updateProduct('${cat}',${oi},'desc',this.value)" placeholder="Descrizione 🇮🇹"></div><div><input type="text" value="${sanitize(p.desc_en||'')}" onchange="updateProduct('${cat}',${oi},'desc_en',this.value)" placeholder="Description 🇬🇧"></div><div><input type="text" value="${sanitize(p.desc_de||'')}" onchange="updateProduct('${cat}',${oi},'desc_de',this.value)" placeholder="Beschreibung 🇩🇪"></div>
+const oi = (appData.menu[cat]||[]).indexOf(p), dis = p.disabled===true;
+return `<div class="admin-product-item ${dis?'disabled':''}"><div class="admin-product-header"><div style="display:flex;align-items:center;gap:10px;"><div class="toggle-switch ${dis?'closed':'on'}" style="transform:scale(0.8);transform-origin:left;" onclick="toggleProductAvailability('${cat}',${oi},this)"></div><span class="admin-product-name">${escapeAttr(p.name)} ${dis?'<span style="color:#f87171;font-size:0.8rem;">(ESAURITO)</span>':''}</span></div><button class="delete-product-btn" onclick="deleteProduct('${cat}',${oi})"><i class="fas fa-times"></i></button></div>
+<div class="admin-product-inputs"><div><input type="text" value="${escapeAttr(p.name)}" onchange="updateProduct('${cat}',${oi},'name',this.value)" placeholder="Nome 🇮🇹"></div><div><input type="text" value="${escapeAttr(p.name_en||'')}" onchange="updateProduct('${cat}',${oi},'name_en',this.value)" placeholder="Name 🇬🇧"></div><div><input type="text" value="${escapeAttr(p.name_de||'')}" onchange="updateProduct('${cat}',${oi},'name_de',this.value)" placeholder="Name 🇩🇪"></div>
+<div><input type="text" value="${escapeAttr(p.desc||'')}" onchange="updateProduct('${cat}',${oi},'desc',this.value)" placeholder="Descrizione 🇮🇹"></div><div><input type="text" value="${escapeAttr(p.desc_en||'')}" onchange="updateProduct('${cat}',${oi},'desc_en',this.value)" placeholder="Description 🇬🇧"></div><div><input type="text" value="${escapeAttr(p.desc_de||'')}" onchange="updateProduct('${cat}',${oi},'desc_de',this.value)" placeholder="Beschreibung 🇩🇪"></div>
 <div><input type="number" step="0.50" min="0" value="${p.price}" onchange="updateProduct('${cat}',${oi},'price',parseFloat(this.value))" placeholder="Prezzo €"></div>
 <div class="admin-product-img-wrapper">${p.img?`<img src="${p.img}" class="admin-product-img-preview" onclick="removeProductImage('${cat}',${oi})" title="Rimuovi">`:''}<label class="admin-product-img-upload"><i class="fas fa-camera"></i> ${p.img?'Cambia':'Aggiungi'} Foto<input type="file" accept="image/*" onchange="uploadProductImage('${cat}',${oi},this)"></label></div>
 <button class="btn-translate" onclick="translateProduct('${cat}',${oi},this)"><i class="fas fa-language"></i> Traduci 🌐</button></div></div>`;
@@ -1637,7 +1716,16 @@ async function compressImage(f) { try { return await imageCompression(f, { maxSi
 async function uploadProductImage(c,i,input) { const f=input.files[0]; if(!f) return; showToast('🗜️ Compressione...'); try { const comp=await compressImage(f); const sn=await storage.ref(`products/${c}_${i}_${Date.now()}.webp`).put(comp); appData.menu[c][i].img=await sn.ref.getDownloadURL(); await db.ref(`menu/${c}/${i}/img`).set(appData.menu[c][i].img); showToast('✅ Foto caricata!'); renderMenu(); notifyClients(); } catch(e) { showToast('❌ '+e.message); } }
 async function removeProductImage(c,i) { if(!await showConfirm('Rimuovere Foto?','Irreversibile.')) return; delete appData.menu[c][i].img; db.ref(`menu/${c}/${i}/img`).remove(); showToast('🗑️ Rimossa'); renderMenu(); notifyClients(); }
 async function uploadHeroImage(input) { if(!input.files[0]) return; showToast('🗜️ Compressione...'); try { const comp=await compressImage(input.files[0]); const r=new FileReader(); r.onload=e=>{document.getElementById('heroPreview').src=e.target.result;document.getElementById('heroPreview').style.display='block';}; r.readAsDataURL(comp); const sn=await storage.ref('images/hero_'+Date.now()).put(comp); appData.images.hero=await sn.ref.getDownloadURL(); await db.ref('images/hero').set(appData.images.hero); showToast('✅ Salvata'); notifyClients(); } catch(e) { showToast('❌ '+e.message); } }
-function loadCategoryImageInput() { document.getElementById('categoryImageArea').style.display = document.getElementById('categorySelect').value ? 'block' : 'none'; }
+function loadCategoryImageInput() {
+  const c = document.getElementById('categorySelect').value;
+  document.getElementById('categoryImageArea').style.display = c ? 'block' : 'none';
+  const prev = document.getElementById('catPreview');
+  if (prev) {
+    const url = c && appData.images?.categories?.[c];
+    if (url) { prev.src = url; prev.style.display = 'block'; }
+    else { prev.src = ''; prev.style.display = 'none'; }
+  }
+}
 async function uploadCategoryImage(input) { const c=document.getElementById('categorySelect').value; if(!c||!input.files[0]) return; showToast('🗜️ Compressione...'); try { const comp=await compressImage(input.files[0]); const r=new FileReader(); r.onload=e=>{document.getElementById('catPreview').src=e.target.result;document.getElementById('catPreview').style.display='block';}; r.readAsDataURL(comp); const sn=await storage.ref('images/cat_'+c+'_'+Date.now()).put(comp); appData.images.categories[c]=await sn.ref.getDownloadURL(); await db.ref('images/categories/'+c).set(appData.images.categories[c]); showToast('✅ Salvata'); notifyClients(); } catch(e) { showToast('❌ '+e.message); } }
 
 function cycleManualStatus() {
@@ -1651,12 +1739,12 @@ function toggleDay(el) { el.classList.toggle('active'); }
 function saveHours() { db.ref('settings').update({ hours:sanitize(document.getElementById('hoursInput').value), specialClosures:sanitize(document.getElementById('specialClosures').value), manualStatus:document.getElementById('manualStatusToggle').classList.contains('on')?'open':document.getElementById('manualStatusToggle').classList.contains('closed')?'closed':'auto', openDays:Array.from(document.querySelectorAll('.day-btn.active')).map(e=>e.dataset.day).join(',') }).then(()=>{ showToast('✅ Salvato'); updateGlobalHeaderStatus(); notifyClients(); }); }
 
 function renderDrivers(data) {
-driversList = data; const l = document.getElementById('driversList');
-l.innerHTML = Object.entries(data).filter(([k])=>!k.endsWith('_phone')).map(([p,n]) => `<div class="driver-row" data-pin="${p}" style="background:rgba(0,0,0,0.2); padding:12px; border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-<input type="text" class="driver-name" value="${sanitize(n)}" placeholder="Nome" style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);">
-<input type="text" class="driver-pin" value="${p}" placeholder="PIN" maxlength="6" style="flex:1; min-width:80px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);">
-<input type="tel" class="driver-phone" placeholder="📱 +39..." style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);" value="${data[p+'_phone']||''}">
-<button class="btn-whatsapp" onclick="sendWhatsAppToDriver('${p}')"><i class="fab fa-whatsapp"></i> WhatsApp</button>
+driversList = data || {}; const l = document.getElementById('driversList');
+l.innerHTML = Object.entries(driversList).filter(([k])=>!k.endsWith('_phone')&&!k.endsWith('_fcmToken')).map(([p,n]) => `<div class="driver-row" data-pin="${escapeAttr(p)}" style="background:rgba(0,0,0,0.2); padding:12px; border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+<input type="text" class="driver-name" value="${escapeAttr(n)}" placeholder="Nome" style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);">
+<input type="text" class="driver-pin" value="${escapeAttr(p)}" placeholder="PIN" maxlength="6" style="flex:1; min-width:80px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);">
+<input type="tel" class="driver-phone" placeholder="📱 +39..." style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);" value="${escapeAttr(driversList[p+'_phone']||'')}">
+<button class="btn-whatsapp" onclick="sendWhatsAppToDriver('${escapeAttr(p)}')"><i class="fab fa-whatsapp"></i> WhatsApp</button>
 <button class="btn-delete" onclick="this.parentElement.remove()" style="background:#f87171; color:white; border:none; width:32px; height:32px; border-radius:50%; cursor:pointer;"><i class="fas fa-times"></i></button></div>`).join('');
 }
 function addDriverRow() { const r=document.createElement('div'); r.className='driver-row'; r.style.cssText='background:rgba(0,0,0,0.2); padding:12px; border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;'; r.innerHTML='<input type="text" class="driver-name" placeholder="Nome" style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);"><input type="text" class="driver-pin" placeholder="PIN" maxlength="6" style="flex:1; min-width:80px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);"><input type="tel" class="driver-phone" placeholder="📱 +39..." style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);"><button class="btn-whatsapp" onclick="sendWhatsAppToDriver(this.parentElement.dataset.pin)"><i class="fab fa-whatsapp"></i> WhatsApp</button><button class="btn-delete" onclick="this.parentElement.remove()" style="background:#f87171; color:white; border:none; width:32px; height:32px; border-radius:50%; cursor:pointer;"><i class="fas fa-times"></i></button>'; document.getElementById('driversList').appendChild(r); }
@@ -1666,8 +1754,8 @@ if (!ph || ph.length < 10) { showToast('⚠️ Numero non valido'); return; }
 db.ref('drivers/'+pin+'_phone').set(ph);
 const a = document.createElement('a'); a.href = `https://wa.me/${ph.startsWith('39')?ph:'39'+ph}?text=${encodeURIComponent(`🍕 *Antica Pizzeria Grasso*\nCiao ${nm||'Fattorino'}!\nC'è un nuovo ordine disponibile.\nApri l'app per accettare! 🛵`)}`; a.target='_blank'; a.rel='noopener noreferrer'; document.body.appendChild(a); a.click(); document.body.removeChild(a); showToast('📱 WhatsApp...');
 }
-function saveDrivers() {
-const dl = {}; let err = false; const pins = new Set(); const ap = appData.settings.adminPin || "1234";
+async function saveDrivers() {
+const dl = {}; let err = false; const pins = new Set(); const ap = await getStoredAdminPin().catch(() => appData.settings.adminPin || "1234");
 document.querySelectorAll('.driver-row').forEach(r => {
 const n = sanitize(r.querySelector('.driver-name').value), p = r.querySelector('.driver-pin').value.trim(), ph = r.querySelector('.driver-phone').value.trim();
 if (!n || !p) { showToast('⚠️ Compila nome/PIN'); err = true; return; }
@@ -1675,6 +1763,7 @@ if (!/^\d{4,6}$/.test(p)) { showToast('⚠️ PIN 4-6 cifre'); err = true; retur
 if (pins.has(p)) { showToast('⚠️ PIN duplicato: ' + p); err = true; return; }
 if (p === ap) { showToast('⚠️ PIN uguale ad admin'); err = true; return; }
 pins.add(p); dl[p] = n; if (ph) dl[p + '_phone'] = ph;
+if (driversList[p + '_fcmToken']) dl[p + '_fcmToken'] = driversList[p + '_fcmToken'];
 });
 if (err || !Object.keys(dl).length) { if(!err) showToast('⚠️ Aggiungi 1 fattorino'); return; }
 db.ref('drivers').set(dl).then(() => { showToast('✅ Salvati'); driversList = dl; notifyClients(); }).catch(e => showToast('❌ ' + e.message));
@@ -1686,9 +1775,11 @@ if (!cp || !np || !cf) { showToast("⚠️ Compila i campi"); return; }
 if (np !== cf) { showToast("❌ PIN diversi"); return; }
 if (!/^\d{4,}$/.test(np)) { showToast("⚠️ Minimo 4 cifre"); return; }
 try {
-const cur = (await db.ref('settings/adminPin').once('value')).val() || "1234";
+const cur = await getStoredAdminPin();
 if (cp !== cur) { showToast("❌ PIN attuale errato"); return; }
-await db.ref('settings/adminPin').set(np); appData.settings.adminPin = np; showToast("✅ PIN cambiato");
+await db.ref('admin_config/pin').set(np);
+await db.ref('settings/adminPin').remove().catch(() => {});
+appData.settings.adminPin = np; showToast("✅ PIN cambiato");
 document.getElementById('currentPin').value = ''; document.getElementById('newPin').value = ''; document.getElementById('confirmPin').value = '';
 } catch(e) { showToast('❌ ' + e.message); }
 }
