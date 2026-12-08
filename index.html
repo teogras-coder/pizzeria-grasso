@@ -1912,8 +1912,14 @@ let scheduledTime=null,isPreOrder=false,scheduledDate=null;
 if(timeMode==='scheduled'){
 const dateSelect=document.getElementById('scheduledDateSelect');const timeSelect=document.getElementById('scheduledTimeSelect');
 if(!dateSelect?.value||!timeSelect?.value){showToast(t('select_valid_time'));return;}
-scheduledTime=timeSelect.value;const dayOffset=parseInt(dateSelect.value);
-isPreOrder=dayOffset>0;
+scheduledTime=timeSelect.value;
+const dayOffset=parseInt(dateSelect.value,10);
+const selectedTimeOpt=timeSelect.options[timeSelect.selectedIndex];
+const slotMins=parseInt(selectedTimeOpt?.dataset?.mins,10);
+const now=new Date();
+const currentMins=now.getHours()*60+now.getMinutes();
+const isCurrentlyOpen=checkIfOpen();
+isPreOrder=(dayOffset>0)||(!isCurrentlyOpen)||(!isNaN(slotMins)&&(slotMins-currentMins)>20);
 scheduledDate=dateSelect.options[dateSelect.selectedIndex]?.dataset.date||null;
 }else{
 if(!checkIfOpen()){showToast(t('closed_now'));return;}
