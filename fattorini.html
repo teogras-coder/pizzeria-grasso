@@ -195,9 +195,19 @@ appId: "1:686300112893:web:e147b82f91374f12db1b94"
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
-firebase.auth().signInAnonymously()
-  .then(() => console.log('✅ Driver auth OK'))
-  .catch(e => console.error('❌ Driver auth Error:', e));
+const authReadyPromise = new Promise(resolve => {
+  firebase.auth().onAuthStateChanged(u => {
+    if (u) { console.log('✅ Driver auth OK'); resolve(u); }
+  });
+  firebase.auth().signInAnonymously().catch(e => {
+    console.error('❌ Driver auth Error:', e);
+    resolve(null);
+  });
+});
+async function ensureAuth() {
+  if (firebase.auth().currentUser) return firebase.auth().currentUser;
+  return await authReadyPromise;
+}
 
 let currentDriver = null;
 let currentTab = 'myActive';
@@ -276,11 +286,20 @@ noBtn.onclick = () => { cleanup(); resolve(false); };
 });
 }
 
-function sanitize(text) { return typeof text !== 'string' ? text : text.replace(/[<>]/g, '').trim(); }
+function sanitize(text) {
+  if (text === null || text === undefined) return '';
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .trim();
+}
 function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
 
 function initNotificationSound() { try { notificationSound = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
-function playNotification(title, body, orderId) {
+async function playNotification(title, body, orderId) {
 if (orderId && lastNotifiedOrderId === orderId) return;
 if (orderId) lastNotifiedOrderId = orderId;
 if (notificationSound) {
@@ -299,15 +318,26 @@ if ('vibrate' in navigator) {
 try { navigator.vibrate([400, 200, 400, 200, 400]); } catch(e) {}
 }
 if ('Notification' in window && Notification.permission === 'granted') {
-try {
-new Notification(title || '🍕 Nuovo Ordine Disponibile', {
+const notifTitle = title || '🍕 Nuovo Ordine Disponibile';
+const notifOpts = {
 body: body || 'Controlla l\'app per accettare!',
 icon: 'logofattorini192.png',
 badge: 'logofattorini192.png',
 tag: 'order-notify-' + (orderId || Date.now()),
 renotify: true,
 requireInteraction: true
-});
+};
+try {
+if ('serviceWorker' in navigator) {
+const reg = await navigator.serviceWorker.getRegistration();
+if (reg && reg.showNotification) {
+await reg.showNotification(notifTitle, notifOpts);
+return;
+}
+}
+} catch(e) {}
+try {
+new Notification(notifTitle, notifOpts);
 } catch(e) {}
 }
 }
@@ -360,6 +390,7 @@ async function checkPin() {
 const pin = document.getElementById('pinInput').value.trim();
 if (!pin) { showToast('⚠️ Inserisci il tuo PIN'); return; }
 try {
+await ensureAuth();
 const snap = await db.ref('drivers').once('value');
 if (!snap.exists()) { document.getElementById('loginError').style.display = 'block'; return; }
 driversCache = snap.val();
@@ -378,7 +409,7 @@ document.getElementById('pinInput').value = '';
 } catch(e) { showToast('❌ Errore di connessione'); }
 }
 
-function enterApp() {
+async function enterApp() {
 document.getElementById('loginScreen').style.display = 'none';
 document.getElementById('mainApp').style.display = 'block';
 document.getElementById('driverNameDisplay').textContent = 'Ciao, ' + currentDriver.name;
@@ -387,6 +418,7 @@ initNotificationSound();
 requestWakeLock();
 updatePushBanner();
 if (Notification.permission === 'granted') registerFCMToken();
+await ensureAuth();
 loadSettings();
 setupOptimizedListeners();
 }
@@ -425,17 +457,17 @@ if (s.pizzeriaLng) pizzeriaSettings.lng = parseFloat(s.pizzeriaLng);
 });
 }
 
-function setupOptimizedListeners() {
-db.ref('ordini').orderByChild('timestamp').limitToLast(40).once('value', snap => {
+async function setupOptimizedListeners() {
+const ordersQuery = db.ref('ordini').orderByChild('timestamp').limitToLast(40);
+const snap = await ordersQuery.once('value');
 ordersCache = {};
 snap.forEach(c => {
 const o = { id: c.key, ...c.val() };
 if (!o.assignedDriver || o.assignedDriver === currentDriver.pin) ordersCache[c.key] = o;
 });
 renderOrders();
-});
 
-db.ref('ordini').orderByChild('timestamp').limitToLast(40).on('child_added', snap => {
+ordersQuery.on('child_added', snap => {
 const o = { id: snap.key, ...snap.val() };
 if (!o.assignedDriver || o.assignedDriver === currentDriver.pin) {
 const isNewAvailable = !ordersCache[snap.key] && !o.assignedDriver && o.type?.toLowerCase() === 'delivery' && ['new', 'accettato', 'preparing', 'delayed', 'ready'].includes(o.status);
@@ -445,7 +477,7 @@ if (isNewAvailable) playNotification('🍕 Nuovo Ordine Disponibile', `${o.order
 }
 });
 
-db.ref('ordini').orderByChild('timestamp').limitToLast(40).on('child_changed', snap => {
+ordersQuery.on('child_changed', snap => {
 const o = { id: snap.key, ...snap.val() };
 if (o.assignedDriver && o.assignedDriver !== currentDriver.pin) {
 if (ordersCache[snap.key]) { delete ordersCache[snap.key]; renderOrders(); }
@@ -529,21 +561,31 @@ let itemsHtml = '';
 if (order.items && Array.isArray(order.items)) {
 const grouped = {};
 order.items.forEach(i => {
-const cat = (i.cat || 'Altro').toUpperCase();
+if (!i) return;
+const cat = i.isPromo ? 'PROMOZIONI' : (i.cat || 'Altro').toUpperCase();
 if (!grouped[cat]) grouped[cat] = [];
 grouped[cat].push(i);
 });
 for (const cat in grouped) {
-itemsHtml += `<div class="order-cat-title">${cat}</div>`;
+itemsHtml += `<div class="order-cat-title">${sanitize(cat)}</div>`;
 grouped[cat].forEach(i => {
-itemsHtml += `<div class="order-item-row"><span>${sanitize(i.name)} x${i.qty}</span><span>€${(parseFloat(i.price) * parseInt(i.qty)).toFixed(2)}</span></div>`;
+if (i.isPromo) {
+const subProducts = (i.products || []).map(sp => `${parseInt(sp.qty, 10) || 1}x ${sanitize(sp.name || '')}`).join(', ');
+itemsHtml += `<div class="order-item-row"><span>🎁 ${sanitize(i.promoTitle || 'Promozione')}</span><span>€${(parseFloat(i.totalPrice) || 0).toFixed(2)}</span></div>`;
+if (subProducts) itemsHtml += `<div style="font-size:0.72rem;color:#c9b896;padding-left:8px;margin-bottom:3px;">↳ ${subProducts}</div>`;
+} else {
+const q = parseInt(i.qty, 10) || 1;
+const pr = parseFloat(i.price) || 0;
+itemsHtml += `<div class="order-item-row"><span>${sanitize(i.name || '')} x${q}</span><span>€${(pr * q).toFixed(2)}</span></div>`;
+}
 });
 }
 }
 
 const cleanPhone = (order.customerPhone || '').replace(/\D/g, '');
 const phoneBtn = cleanPhone ? `<a href="tel:${cleanPhone}" class="btn-action btn-phone"><i class="fas fa-phone"></i> Chiama ${sanitize(order.customerName || 'Cliente')}</a>` : '';
-const mapsBtn = order.address ? `<button class="btn-action btn-maps" onclick="openMaps('${encodeURIComponent(order.address)}', ${order.customerLat || 'null'}, ${order.customerLng || 'null'})"><i class="fas fa-map-marked-alt"></i> Apri su Maps</button>` : '';
+const safeAddressEncoded = encodeURIComponent(order.address || '').replace(/'/g, '%27');
+const mapsBtn = order.address ? `<button class="btn-action btn-maps" onclick="openMaps('${safeAddressEncoded}', ${order.customerLat || 'null'}, ${order.customerLng || 'null'})"><i class="fas fa-map-marked-alt"></i> Apri su Maps</button>` : '';
 
 let actionsHtml = '';
 if (mode === 'available') {
@@ -578,14 +620,14 @@ const orderRef = db.ref('ordini/' + orderId);
 try {
 const result = await orderRef.transaction(order => {
 if (!order) return;
-if (order.assignedDriver) return;
+if (order.assignedDriver || ['annullato', 'rifiutato', 'delivered', 'preorder'].includes(order.status)) return;
 order.assignedDriver = currentDriver.pin;
 order.assignedName = currentDriver.name;
 order.assignedAt = Date.now();
 return order;
 });
 if (result.committed) { showToast('✅ Ordine assegnato a te!'); renderOrders(); }
-else { showToast('⚠️ Ordine già preso da un altro fattorino!'); }
+else { showToast('⚠️ Ordine non più disponibile!'); }
 } catch(e) { showToast('❌ Errore durante l\'accettazione'); }
 }
 
