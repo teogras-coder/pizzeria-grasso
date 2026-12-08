@@ -22,6 +22,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
 <style>
 :root{--gold:#d4a84b;--gold-light:#f0d78c;--gold-dark:#b8860b;--dark:#1a1209;--card:#2a1e13;--card-light:#3d2b1a;--cream:#f5e6c8;--shadow:#0a0704;}
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -552,6 +553,18 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
   </div>
 </div>
 
+<!-- Banner compatto attivazione notifiche push FCM -->
+<div id="pushOptInBanner" class="install-home-banner">
+  <div class="install-home-info">
+    <div class="install-home-title">🔔 Attiva le Notifiche</div>
+    <div class="install-home-desc">Ricevi gli avvisi sullo stato del tuo ordine e le promozioni esclusive.</div>
+  </div>
+  <div class="install-home-actions">
+    <button type="button" class="install-home-btn" onclick="enablePushNotificationsFromUser()">Attiva</button>
+    <button type="button" class="install-home-close" onclick="dismissPushBanner()" title="Chiudi">×</button>
+  </div>
+</div>
+
 <div class="global-search-wrap">
     <div class="search-bar-3d">
         <i class="fas fa-search"></i>
@@ -769,9 +782,15 @@ const db=firebase.database();
 
 const CHECKOUT_PROFILE_KEY="apg_checkout_profile_v1";
 const INSTALL_DISMISSED_KEY="apg_install_banner_dismissed_v1";
+const PUSH_DISMISSED_KEY="apg_push_banner_dismissed_v1";
+const FCM_VAPID_KEY="BH5o0UEFcIOyse-Rnhscl4kR9chvlcp7nP9EAn9UEpjYoEEd_ruwhxWkE570LrBVBcidHmmzdMVg8gllk3qP1fY";
 let deferredPwaPrompt=null;
 let installBannerTimer=null;
 let introLogoDone=false;
+let swReadyPromise=null;
+let currentFcmToken=localStorage.getItem('apg_fcm_token')||null;
+let fcmMessaging=null;
+let fcmForegroundBound=false;
 
 let currentUser=null,currentLang='it',cart=[],orderType='delivery',hasSelectedDeliveryType=false;
 let timeMode='asap',currentSearchCat='',currentGlobalSearchQuery='',selectedStars=0,pendingReviewOrderId=null;
@@ -855,7 +874,7 @@ function refreshInstallBannerVisibility(){
 
   if(deferredPwaPrompt){
     if(btn)btn.style.display='inline-block';
-    if(desc)desc.innerHTML='Aggiungi una scorciatoia leggera sulla schermata Home per ordinare in un attimo.';
+    if(desc)desc.innerHTML='Apri più velocemente il menu: tocca <strong>Installa</strong> per aggiungerla alla Home.';
     banner.classList.add('show');
   }else if(isIosDevice()){
     if(btn)btn.style.display='none';
@@ -865,6 +884,44 @@ function refreshInstallBannerVisibility(){
     if(btn)btn.style.display='none';
     if(desc)desc.innerHTML='Dal menu del browser (⋮) tocca <strong>Installa app</strong> o <strong>Aggiungi a schermata Home</strong>.';
     banner.classList.add('show');
+  }
+  refreshPushBannerVisibility();
+}
+
+function refreshPushBannerVisibility(){
+  const banner=document.getElementById('pushOptInBanner');
+  if(!banner||!introLogoDone)return;
+  if(!('Notification' in window)||Notification.permission!=='default'||localStorage.getItem(PUSH_DISMISSED_KEY)==='1'){
+    banner.classList.remove('show');
+    return;
+  }
+  banner.classList.add('show');
+}
+
+function dismissPushBanner(){
+  localStorage.setItem(PUSH_DISMISSED_KEY,'1');
+  const banner=document.getElementById('pushOptInBanner');
+  if(banner)banner.classList.remove('show');
+}
+
+async function enablePushNotificationsFromUser(){
+  if(!('Notification' in window)){
+    showToast('⚠️ Notifiche non supportate su questo browser');
+    return;
+  }
+  try{
+    const perm=await Notification.requestPermission();
+    const banner=document.getElementById('pushOptInBanner');
+    if(banner)banner.classList.remove('show');
+    if(perm==='granted'){
+      const tok=await syncFcmToken();
+      showToast(tok?'🔔 Notifiche push attivate!':'🔔 Notifiche attive!');
+    }else if(perm==='denied'){
+      localStorage.setItem(PUSH_DISMISSED_KEY,'1');
+      showToast('⚠️ Notifiche bloccate dalle impostazioni del browser');
+    }
+  }catch(e){
+    showToast('⚠️ Impossibile attivare le notifiche');
   }
 }
 
@@ -1346,6 +1403,7 @@ initAppLocal();
 firebase.auth().onAuthStateChanged(u=>{
 if(!u){firebase.auth().signInAnonymously().catch(console.error);return;}
 currentUser=u;
+if('Notification' in window&&Notification.permission==='granted'){syncFcmToken();}
 if(!authListenersStarted){
   authListenersStarted=true;
   if(!hasCache){forceUpdateFromServer();}else{startVersionListener();}
@@ -1836,11 +1894,55 @@ if(ch){localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(o));renderMy
 }catch(e){console.log('Errore aggiornamento stato:',e);}
 }
 
+async function syncFcmToken(){
+  try{
+    if(!('Notification' in window)||Notification.permission!=='granted'||!('serviceWorker' in navigator))return null;
+    if(!firebase.messaging)return null;
+    if(typeof firebase.messaging.isSupported==='function'&&!firebase.messaging.isSupported())return null;
+    const reg=swReadyPromise?(await swReadyPromise):(await navigator.serviceWorker.getRegistration());
+    if(!reg)return null;
+    if(!fcmMessaging)fcmMessaging=firebase.messaging();
+    if(!fcmForegroundBound){
+      fcmForegroundBound=true;
+      fcmMessaging.onMessage(payload=>{
+        const notif=payload?.notification||{};
+        const data=payload?.data||{};
+        if(data.orderId)return;
+        const title=notif.title||data.title||'🍕 Antica Pizzeria Grasso';
+        const body=notif.body||data.body||'';
+        if(body||title){
+          showToast(`📣 ${title}${body?': '+body:''}`);
+          playNotificationSound();
+        }
+      });
+    }
+    const token=await fcmMessaging.getToken({vapidKey:FCM_VAPID_KEY,serviceWorkerRegistration:reg});
+    if(token){
+      currentFcmToken=token;
+      localStorage.setItem('apg_fcm_token',token);
+      const user=firebase.auth().currentUser;
+      if(user&&user.uid){
+        await db.ref('pushTokens/'+user.uid).set({token:token,updatedAt:Date.now()}).catch(()=>{});
+      }
+      return token;
+    }
+  }catch(e){console.warn('FCM sync info:',e);}
+  return currentFcmToken;
+}
+
 async function richiediPermessoNotifiche(){
 if(!('Notification' in window))return false;
-if(Notification.permission==='granted')return true;
+if(Notification.permission==='granted'){syncFcmToken();return true;}
 if(Notification.permission==='denied')return false;
-try{const p=await Notification.requestPermission();return p==='granted';}catch(e){return false;}
+try{
+  const p=await Notification.requestPermission();
+  if(p==='granted'){
+    refreshPushBannerVisibility();
+    syncFcmToken();
+    return true;
+  }
+  return false;
+}catch(e){return false;}
 }
 async function inviaNotificaWeb(titolo,messaggio,icona='/icon-clienti-192.png'){
 try{
@@ -1864,7 +1966,7 @@ let registration=null,lastActivity=Date.now();
 document.addEventListener('click',()=>{lastActivity=Date.now();});
 document.addEventListener('touchstart',()=>{lastActivity=Date.now();});
 document.addEventListener('scroll',()=>{lastActivity=Date.now();},{passive:true});
-navigator.serviceWorker.register('/sw.js').then(reg=>{
+swReadyPromise=navigator.serviceWorker.register('/sw.js').then(reg=>{
 registration=reg;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&registration)registration.update();});
 registration.addEventListener('updatefound',()=>{
@@ -1872,7 +1974,8 @@ const newSW=registration.installing;
 if(!newSW)return;
 newSW.addEventListener('statechange',()=>{if(newSW.state==='installed'&&navigator.serviceWorker.controller)newSW.postMessage({type:'SKIP_WAITING'});});
 });
-}).catch(err=>{});
+return navigator.serviceWorker.ready.then(()=>reg);
+}).catch(err=>null);
 let refreshing=false,hasReloaded=false;
 navigator.serviceWorker.addEventListener('controllerchange',()=>{
 if(refreshing)return;refreshing=true;
@@ -1881,7 +1984,7 @@ setTimeout(()=>{clearInterval(checkInactivity);if(!hasReloaded){hasReloaded=true
 });
 }
 
-function confirmAndSendOrder(){
+async function confirmAndSendOrder(){
 if(!hasSelectedDeliveryType){
   showToast('⚠️ Seleziona Consegna a domicilio o Ritiro in pizzeria');
   return;
@@ -1924,6 +2027,9 @@ scheduledDate=dateSelect.options[dateSelect.selectedIndex]?.dataset.date||null;
 }else{
 if(!checkIfOpen()){showToast(t('closed_now'));return;}
 }
+if(!currentFcmToken&&'Notification' in window&&Notification.permission==='granted'){
+  await Promise.race([syncFcmToken(),new Promise(r=>setTimeout(r,1200))]).catch(()=>{});
+}
 let productsTotal=0,deliveryFee=0,finalTotal=0;
 cart.forEach(i=>{if(i.isPromo)productsTotal+=i.totalPrice||0;else productsTotal+=(i.price||0)*(i.qty||1);});
 if(orderType==='delivery'){
@@ -1936,7 +2042,7 @@ name:name,phone:phone,
 address:orderType==='delivery'?`${document.getElementById('customerStreet').value} ${document.getElementById('customerNumber').value}`.trim():'',
 notes:document.getElementById('customerNotes')?.value||'',type:orderType,items:[...cart],productsTotal:productsTotal,
 deliveryFee:deliveryFee,finalTotal:finalTotal,customerLat:window.customerGPSLat||null,customerLng:window.customerGPSLng||null,
-scheduledTime:scheduledTime,isPreOrder:isPreOrder,scheduledDate:scheduledDate
+scheduledTime:scheduledTime,isPreOrder:isPreOrder,scheduledDate:scheduledDate,pushToken:currentFcmToken||null
 };
 sendOrder(orderData);
 }
@@ -1966,7 +2072,7 @@ orderId:oid,userId:uid,customerName:sanitizeWA(d.name),customerPhone:sanitizeWA(
 address:d.type==='delivery'?sanitizeWA(d.address):'',notes:sanitizeWA(d.notes),type:d.type,
 scheduledTime:d.scheduledTime,isPreOrder:d.isPreOrder||false,scheduledDate:d.scheduledDate||null,
 items:d.items,productsTotal:d.productsTotal,deliveryFee:d.deliveryFee,finalTotal:d.finalTotal,
-customerLat:d.customerLat,customerLng:d.customerLng,status:d.isPreOrder?'preorder':'new',timestamp:Date.now()
+customerLat:d.customerLat,customerLng:d.customerLng,pushToken:d.pushToken||null,status:d.isPreOrder?'preorder':'new',timestamp:Date.now()
 });
 localStorage.setItem('lastOrderTime',Date.now());saveOrderToLocal(d);startOrderStatusTracking();updateLiveTopOverlay();
 cart=[];hasSelectedDeliveryType=false;updateCartBadge();closeCart();
