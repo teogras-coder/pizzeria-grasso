@@ -778,6 +778,16 @@ let wakeLock = null;
 let notifPermission = 'default';
 let swRegistration = null;
 
+function openExternalUrl(url) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
 async function requestWakeLock() {
 try {
 if ('wakeLock' in navigator) {
@@ -968,7 +978,7 @@ function avvisaWhatsApp(orderId, statoForzato) {
     return;
   }
   const url = `https://wa.me/${phone}?text=${encodeURIComponent(testo)}`;
-  window.open(url, '_blank');
+  openExternalUrl(url);
   showToast('📱 WhatsApp aperto!');
 }
 
@@ -1088,17 +1098,17 @@ const [cats, menu, settings, images, branding, promos, drivers] = await Promise.
 db.ref('categories').once('value'), db.ref('menu').once('value'), db.ref('settings').once('value'),
 db.ref('images').once('value'), db.ref('branding').once('value'), db.ref('promotions').once('value'), db.ref('drivers').once('value')
 ]);
-if (cats.exists()) { appData.categories = cats.val(); renderCategories(); renderMenu(); populatePromoProductSelect(); }
-if (menu.exists()) { appData.menu = menu.val(); renderMenu(); populatePromoProductSelect(); }
+if (cats.exists()) { appData.categories = cats.val() || {}; renderCategories(); renderMenu(); populatePromoProductSelect(); }
+if (menu.exists()) { appData.menu = menu.val() || {}; renderMenu(); populatePromoProductSelect(); }
 if (settings.exists()) { appData.settings = { ...appData.settings, ...settings.val() }; loadSettings(); }
 settingsLoaded = true;
 if (images.exists()) {
-  appData.images = images.val();
+  appData.images = images.val() || { hero: "", categories: {} };
   const heroPrev = document.getElementById('heroPreview');
   if (heroPrev && appData.images.hero) { heroPrev.src = appData.images.hero; heroPrev.style.display = 'block'; }
 }
 if (branding.exists()) { appData.branding = { ...appData.branding, ...branding.val() }; loadBranding(); }
-if (promos.exists()) { appData.promotions = promos.val(); renderPromotions(); }
+if (promos.exists()) { appData.promotions = promos.val() || {}; renderPromotions(); }
 if (drivers.exists()) { driversList = drivers.val() || {}; renderDrivers(driversList); }
 updateGlobalHeaderStatus();
 } catch(e) { showToast('❌ Errore caricamento dati'); }
@@ -1398,39 +1408,39 @@ if (o.items && Array.isArray(o.items)) {
     }
 }
 
-const btnRistampa = `<button class="btn-secondary" style="background:rgba(212,168,75,0.2);border-color:var(--gold);color:var(--gold);" onclick="ristampaOrdine('${id}')"><i class="fas fa-print"></i> Ristampa</button>`;
-const btnWhatsApp = `<button class="btn-secondary" style="background:rgba(37,211,102,0.15);border-color:#25D366;color:#25D366;" onclick="avvisaWhatsApp('${id}')"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
+const btnRistampa = `<button class="btn-secondary" style="background:rgba(212,168,75,0.2);border-color:var(--gold);color:var(--gold);" onclick="ristampaOrdine('${escapeAttr(id)}')"><i class="fas fa-print"></i> Ristampa</button>`;
+const btnWhatsApp = `<button class="btn-secondary" style="background:rgba(37,211,102,0.15);border-color:#25D366;color:#25D366;" onclick="avvisaWhatsApp('${escapeAttr(id)}')"><i class="fab fa-whatsapp"></i> WhatsApp</button>`;
 const deliveryFeeDisplay = o.deliveryFee && o.deliveryFee > 0 ? `<div style="font-size:0.8rem;color:#60a5fa;">🛵 +€${parseFloat(o.deliveryFee).toFixed(2)}</div>` : '';
 
 if (tipo === 'preorder') {
 statusBadge = `<span class="status-badge preorder">📅 PRE-ORDINE</span>`; extraClass = 'preorder';
-ah = `<button class="btn-transform" onclick="trasformaInOrdine('${id}')">📅 Trasforma</button>${btnRistampa}<button class="btn-delete" onclick="deleteOrder('${id}')">🗑️ Elimina</button>`;
-motivoMessage = `<div class="order-preorder-message"><strong>📅 PRE-ORDINE:</strong> ${o.scheduledDate || '?'} alle ${o.scheduledTime || '?'}</div>`;
+ah = `<button class="btn-transform" onclick="trasformaInOrdine('${escapeAttr(id)}')">📅 Trasforma</button>${btnRistampa}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">🗑️ Elimina</button>`;
+motivoMessage = `<div class="order-preorder-message"><strong>📅 PRE-ORDINE:</strong> ${escapeAttr(o.scheduledDate || '?')} alle ${escapeAttr(o.scheduledTime || '?')}</div>`;
 } else if (tipo === 'annullati') {
 statusBadge = '<span class="status-badge annullato">🗑️ ANNULLATO</span>'; borderColor = '#f87171'; extraClass = 'annullati';
-ah = `<button class="btn-delete" onclick="deleteOrder('${id}')">🗑️ Elimina</button>`;
+ah = `<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">🗑️ Elimina</button>`;
 if (o.motivoRifiuto) motivoMessage = `<div class="order-reject-message"><strong>❌ Motivo:</strong> ${sanitize(o.motivoRifiuto)}</div>`;
 else if (o.motivoAnnullamento) motivoMessage = `<div class="order-reject-message" style="border-left-color:#f87171;"><strong>🗑️ Motivo:</strong> ${sanitize(o.motivoAnnullamento)}</div>`;
 } else if (tipo === 'rifiutati') {
 statusBadge = '<span class="status-badge rifiutato">❌ RIFIUTATO</span>'; borderColor = '#ef4444'; extraClass = 'rifiutati';
-ah = `${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${id}')">🗑️ Elimina</button>`;
+ah = `${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">🗑️ Elimina</button>`;
 if (o.motivoRifiuto) motivoMessage = `<div class="order-reject-message"><strong>❌ Motivo:</strong> ${sanitize(o.motivoRifiuto)}</div>`;
 } else {
 const st = o.status || 'new';
-if (st === 'new') ah = `<button class="btn-accept" onclick="accettaOrdine('${id}')">✅ Accetta</button>${btnRistampa}<button class="btn-preparing" onclick="updateOrderStatus('${id}','preparing')">Prep</button><button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${id}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${id}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${id}')">Elimina</button>`;
-else if (st === 'accettato') ah = `<button class="btn-preparing" onclick="updateOrderStatus('${id}','preparing')">Prep</button>${btnRistampa}${btnWhatsApp}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${id}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${id}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${id}')">Elimina</button>`;
-else if (st === 'preparing') ah = `<button class="btn-ready" onclick="updateOrderStatus('${id}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${id}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${id}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${id}')">Elimina</button>`;
-else if (st === 'delayed') ah = `<button class="btn-ready" onclick="updateOrderStatus('${id}','ready')">Pronto</button>${btnRistampa}<button class="btn-rifiuta" onclick="rifiutaOrdine('${id}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${id}')">Elimina</button>`;
-else if (st === 'ready') ah = o.type === 'pickup' ? `<button class="btn-ready" style="background:#8b5cf6;color:white;" onclick="updateOrderStatus('${id}','delivered','${o.type}')">Ritirato</button>${btnRistampa}${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${id}')">Elimina</button>` : `<span style="color:#a08b6d;font-size:0.8rem;">In attesa fattorino...</span>${btnRistampa}<button class="btn-delete" onclick="deleteOrder('${id}')">Elimina</button>`;
+if (st === 'new') ah = `<button class="btn-accept" onclick="accettaOrdine('${escapeAttr(id)}')">✅ Accetta</button>${btnRistampa}<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button><button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'accettato') ah = `<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button>${btnRistampa}${btnWhatsApp}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'preparing') ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'delayed') ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'ready') ah = o.type === 'pickup' ? `<button class="btn-ready" style="background:#8b5cf6;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivered','${escapeAttr(o.type)}')">Ritirato</button>${btnRistampa}${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>` : `<span style="color:#a08b6d;font-size:0.8rem;">In attesa fattorino...</span>${btnRistampa}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
 else if (st === 'picked') ah = `${btnRistampa}<span style="color:#8b5cf6;font-size:0.8rem;">Fattorino ha ritirato</span>`;
 else if (st === 'delivering') ah = `${btnRistampa}${btnWhatsApp}<span style="color:#ec4899;font-size:0.8rem;">Fattorino in viaggio</span>`;
-else ah = `${btnRistampa}<span style="color:#4ade80;font-size:0.8rem;">Completato</span><button class="btn-delete" onclick="deleteOrder('${id}')">Elimina</button>`;
+else ah = `${btnRistampa}<span style="color:#4ade80;font-size:0.8rem;">Completato</span><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
 }
 
 return `<div class="order-card ${extraClass}" style="border-left-color:${borderColor};">
-<div class="order-header"><span class="order-id">${o.orderId || id} ${statusBadge} ${driverBadge}</span><span class="order-time">${ds} ${ts}</span></div>
+<div class="order-header"><span class="order-id">${escapeAttr(o.orderId || id)} ${statusBadge} ${driverBadge}</span><span class="order-time">${ds} ${ts}</span></div>
 <div class="order-customer">${sanitize(o.customerName || 'N/A')} - ${sanitize(o.customerPhone || 'N/A')}</div>
-<div class="order-details">${o.type === 'delivery' ? '🚚 Consegna' : '📦 Ritiro'}${o.scheduledTime ? ' - ' + o.scheduledTime : ''}${o.type === 'delivery' && o.address ? '<br>📍 ' + sanitize(o.address) : ''}${o.notes ? '<br>📝 ' + sanitize(o.notes) : ''}${o.isPreOrder ? '<br>📅 <strong>Pre-ordine:</strong> ' + (o.scheduledDate || '') : ''}</div>
+<div class="order-details">${o.type === 'delivery' ? '🚚 Consegna' : '📦 Ritiro'}${o.scheduledTime ? ' - ' + escapeAttr(o.scheduledTime) : ''}${o.type === 'delivery' && o.address ? '<br>📍 ' + sanitize(o.address) : ''}${o.notes ? '<br>📝 ' + sanitize(o.notes) : ''}${o.isPreOrder ? '<br>📅 <strong>Pre-ordine:</strong> ' + escapeAttr(o.scheduledDate || '') : ''}</div>
 <div class="order-items">${itemsHtml}</div>
 <div class="order-total"><span>Totale</span><span>€${(parseFloat(o.finalTotal) || 0).toFixed(2)}</span></div>
 ${deliveryFeeDisplay}
@@ -1444,10 +1454,10 @@ if (st === 'delivered' && orderType !== 'pickup') { showToast('Solo il fattorino
 db.ref('ordini/' + id + '/status').set(st); showToast('✅ Aggiornato a: ' + st); notifyClients();
 }
 async function setOrderDelayed(id) {
-const val = await showPrompt('Imposta ritardo', 'Minuti (multipli di 10):', 'Es: 20', '10');
+const val = await showPrompt('Imposta ritardo', 'Minuti (1–180):', 'Es: 15', '15');
 if (val === null) return;
 const m = parseInt(val, 10);
-if (!Number.isInteger(m) || m <= 0 || m % 10 !== 0) { showToast('⚠️ Valore non valido'); return; }
+if (!Number.isInteger(m) || m <= 0 || m > 180) { showToast('⚠️ Valore non valido'); return; }
 await db.ref('ordini/' + id).update({ status: 'delayed', delayMinutes: m, delayedAt: Date.now(), delayUntil: Date.now() + (m * 60000) });
 showToast(`⏰ Ritardo: ${m} min`); notifyClients();
 }
@@ -1580,9 +1590,11 @@ async function sendPushCampaign() {
 async function clearOldOrders() {
 const sc = await showPuliziaOrdini(); if (!sc) return; showToast('🧹 Pulizia...');
 try {
-const snap = await db.ref('ordini').once('value'); let c = 0;
+const snap = await db.ref('ordini').once('value');
+const tasks = [];
+let c = 0;
 snap.forEach(ch => {
-const o = ch.val(); let del = false;
+const o = ch.val() || {}; let del = false;
 if (sc === 'tutti') del = true;
 else if (sc === 'rifiutati') del = o.status === 'rifiutato';
 else if (sc === 'annullati') del = o.status === 'annullato';
@@ -1590,8 +1602,12 @@ else if (sc === 'consegnati') del = o.status === 'delivered';
 else if (sc === 'preorder') del = o.status === 'preorder';
 else if (sc === 'vecchi') del = (o.timestamp || 0) < (Date.now() - 5184000000);
 else if (sc === 'completati') del = ['delivered', 'rifiutato', 'annullato'].includes(o.status);
-if (del) { ch.ref.remove(); db.ref('comande_stampate/' + ch.key).remove(); c++; }
+if (del) {
+  tasks.push(ch.ref.remove(), db.ref('comande_stampate/' + ch.key).remove());
+  c++;
+}
 });
+await Promise.all(tasks);
 showToast(`🗑️ Eliminati ${c} ordini`);
 } catch(e) { showToast('❌ Errore'); }
 }
@@ -1638,7 +1654,7 @@ if (pc > 0) {
 const f = currentReviewFilter !== 'all' ? revs.filter(r => r.status === currentReviewFilter) : revs;
 const l = document.getElementById('reviewsList');
 if (!f.length) { l.innerHTML = '<p style="color:#8a7a5a;text-align:center;padding:30px;">Nessuna recensione</p>'; return; }
-l.innerHTML = f.map(r => `<div class="review-card"><div class="header"><span class="name">${escapeAttr(r.name)}</span><span style="color:#8a7a5a;font-size:0.8rem;">${new Date(r.timestamp).toLocaleDateString('it-IT',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div><div class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</div><div class="text">${escapeAttr(r.text)}</div><div class="actions">${r.status==='pending'?`<button class="btn-approve" onclick="updateReviewStatus('${r.id}','approved')">Approva</button><button class="btn-reject" onclick="updateReviewStatus('${r.id}','rejected')">Rifiuta</button>`:''}<button class="btn-delete" onclick="deleteReview('${r.id}')">Elimina</button></div></div>`).join('');
+l.innerHTML = f.map(r => `<div class="review-card"><div class="header"><span class="name">${escapeAttr(r.name)}</span><span style="color:#8a7a5a;font-size:0.8rem;">${new Date(r.timestamp).toLocaleDateString('it-IT',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</span></div><div class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</div><div class="text">${escapeAttr(r.text)}</div><div class="actions">${r.status==='pending'?`<button class="btn-approve" onclick="updateReviewStatus('${escapeAttr(r.id)}','approved')">Approva</button><button class="btn-reject" onclick="updateReviewStatus('${escapeAttr(r.id)}','rejected')">Rifiuta</button>`:''}<button class="btn-delete" onclick="deleteReview('${escapeAttr(r.id)}')">Elimina</button></div></div>`).join('');
 };
 if (existingSnap && typeof existingSnap.forEach === 'function') { renderSnap(existingSnap); return; }
 db.ref('recensioni').orderByChild('timestamp').limitToLast(50).once('value', renderSnap);
@@ -1682,21 +1698,21 @@ const u = p.currentUses||0, lf = p.maxUses-u; let st='', sc='';
 if (!p.active) { st='Off'; sc='promo-expired'; } else if (u>=p.maxUses) { st='Esaurita'; sc='promo-expired'; } else if (p.startDate>td) { st='In attesa'; sc='promo-pending'; } else if (p.endDate<td) { st='Scaduta'; sc='promo-expired'; } else { st='Attiva'; sc='promo-active'; }
 let ph = ''; if (p.products&&p.products.length) { ph = '<div class="promo-products-list">' + p.products.map(pr => `<div class="promo-product-item"><span>${sanitize(pr.name)} x${pr.qty}</span><span style="color:var(--gold);">€${pr.price.toFixed(2)}</span></div>`).join('') + '</div>'; }
 let discountBadge = p.discountPercent ? `<span style="background:rgba(212,168,75,0.2);color:var(--gold);padding:2px 8px;border-radius:6px;font-size:0.75rem;font-weight:700;">-${p.discountPercent}%</span>` : '';
-return `<div class="promo-card"><div style="display:flex;justify-content:space-between;margin-bottom:10px;"><div style="display:flex;align-items:center;gap:8px;"><div style="color:var(--gold-light);font-weight:700;">${sanitize(p.title)}</div>${discountBadge}</div><span class="promo-status ${sc}">${st}</span></div>${ph}<div style="display:flex;gap:10px;font-size:0.85rem;color:var(--gold);margin-bottom:10px;"><span>Usati: ${u}</span><span>Rimasti: ${lf}</span></div><div style="display:flex;gap:8px;"><button class="btn-secondary" style="flex:1;" onclick="togglePromo('${id}')">${p.active?'Disattiva':'Attiva'}</button><button class="btn-danger" onclick="deletePromo('${id}')">Elimina</button></div></div>`;
+return `<div class="promo-card"><div style="display:flex;justify-content:space-between;margin-bottom:10px;"><div style="display:flex;align-items:center;gap:8px;"><div style="color:var(--gold-light);font-weight:700;">${sanitize(p.title)}</div>${discountBadge}</div><span class="promo-status ${sc}">${st}</span></div>${ph}<div style="display:flex;gap:10px;font-size:0.85rem;color:var(--gold);margin-bottom:10px;"><span>Usati: ${u}</span><span>Rimasti: ${lf}</span></div><div style="display:flex;gap:8px;"><button class="btn-secondary" style="flex:1;" onclick="togglePromo('${escapeAttr(id)}')">${p.active?'Disattiva':'Attiva'}</button><button class="btn-danger" onclick="deletePromo('${escapeAttr(id)}')">Elimina</button></div></div>`;
 }).join('');
 }
 function populatePromoProductSelect() {
 const s = document.getElementById('promoProductSelect'); if(!s) return;
 let h = '<option value="">-- Scegli --</option>';
 Object.keys(appData.categories).forEach(k => {
-const pr = appData.menu[k]||[]; if(pr.length) { h += `<optgroup label="${sanitize(appData.categories[k].name)}">` + pr.map((p,i) => !p.disabled ? `<option value="${k}|${i}" data-price="${p.price}">${sanitize(p.name)} - €${parseFloat(p.price).toFixed(2)}</option>` : '').join('') + '</optgroup>'; }
+const pr = (appData.menu[k]||[]).filter(Boolean); if(pr.length) { h += `<optgroup label="${escapeAttr(appData.categories[k].name)}">` + pr.map((p,i) => !p.disabled ? `<option value="${escapeAttr(k)}|${i}" data-price="${p.price}">${escapeAttr(p.name)} - €${parseFloat(p.price).toFixed(2)}</option>` : '').join('') + '</optgroup>'; }
 });
 s.innerHTML = h; s.onchange = function() { const sel = this.options[this.selectedIndex]; if(sel.dataset.price) document.getElementById('promoProductPrice').value = sel.dataset.price; };
 }
 function addProductToPromo() {
 const s = document.getElementById('promoProductSelect'), q = parseInt(document.getElementById('promoProductQty').value), p = parseFloat(document.getElementById('promoProductPrice').value);
 if (!s.value || !q || q<1 || isNaN(p) || p<0) { showToast('⚠️ Dati non validi'); return; }
-const [k, i] = s.value.split('|'); const pr = appData.menu[k][parseInt(i)]; if(!pr) return;
+const [k, i] = s.value.split('|'); const list = (appData.menu[k]||[]).filter(Boolean); const pr = list[parseInt(i)]; if(!pr) return;
 tempPromoProducts.push({ cat: k, name: pr.name, qty: q, price: p, img: pr.img||'' }); renderPromoProductsPreview(); showToast(`✅ ${pr.name} aggiunto`);
 s.value = ''; document.getElementById('promoProductQty').value = '1';
 }
@@ -1767,10 +1783,11 @@ else if (el.id==='pickupToggle') { appData.settings.pickupEnabled=on; db.ref('se
 
 function renderCategories() {
   const l = document.getElementById('categoriesList'), s = document.getElementById('categorySelect');
-  let keys = Object.keys(appData.categories);
+  let keys = Object.keys(appData.categories || {});
   
   const orderUpdates = {};
   keys.forEach((k, i) => {
+    if (!appData.categories[k]) appData.categories[k] = {};
     if (appData.categories[k].order === undefined) {
       appData.categories[k].order = i;
       orderUpdates[`${k}/order`] = i;
@@ -1786,20 +1803,20 @@ function renderCategories() {
   let index = 1;
   l.innerHTML = keys.map((k, idx) => {
     const numText = `#${index++} `;
-    const btnUp = idx > 0 ? `<button class="btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="moveCategory('${k}', -1)"><i class="fas fa-arrow-up"></i></button>` : '';
-    const btnDown = idx < keys.length - 1 ? `<button class="btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="moveCategory('${k}', 1)"><i class="fas fa-arrow-down"></i></button>` : '';
+    const btnUp = idx > 0 ? `<button class="btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="moveCategory('${escapeAttr(k)}', -1)"><i class="fas fa-arrow-up"></i></button>` : '';
+    const btnDown = idx < keys.length - 1 ? `<button class="btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="moveCategory('${escapeAttr(k)}', 1)"><i class="fas fa-arrow-down"></i></button>` : '';
     return `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
       <span style="color:var(--gold);font-weight:700;">${numText}${sanitize(appData.categories[k].name)}</span>
       <div style="display:flex;gap:5px;align-items:center;">${btnUp}${btnDown}
-      <button class="btn-danger" style="padding:6px 10px;font-size:0.75rem;" onclick="deleteCategory('${k}')">Elimina</button>
+      <button class="btn-danger" style="padding:6px 10px;font-size:0.75rem;" onclick="deleteCategory('${escapeAttr(k)}')">Elimina</button>
       </div></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-      <input type="text" class="form-input" value="${sanitize(appData.categories[k].name||'')}" onchange="updateCategory('${k}','name',this.value)">
-      <input type="text" class="form-input" value="${sanitize(appData.categories[k].icon||'')}" onchange="updateCategory('${k}','icon',this.value)" placeholder="Icona">
+      <input type="text" class="form-input" value="${escapeAttr(appData.categories[k].name||'')}" onchange="updateCategory('${escapeAttr(k)}','name',this.value)">
+      <input type="text" class="form-input" value="${escapeAttr(appData.categories[k].icon||'')}" onchange="updateCategory('${escapeAttr(k)}','icon',this.value)" placeholder="Icona">
       </div></div>`;
   }).join('');
-  if (s) s.innerHTML = '<option value="">Seleziona...</option>' + keys.map(c => `<option value="${c}">${sanitize(appData.categories[c].name)}</option>`).join('');
+  if (s) s.innerHTML = '<option value="">Seleziona...</option>' + keys.map(c => `<option value="${escapeAttr(c)}">${escapeAttr(appData.categories[c].name)}</option>`).join('');
 }
 
 async function moveCategory(key, direction) {
@@ -1843,11 +1860,12 @@ async function deleteCategory(k) { if(!await showConfirm('Eliminare Categoria?',
 
 async function translateText(t, lp) { if(!t||!t.trim()) return ''; try { const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(t)}&langpair=${lp}`); const d = await r.json(); return (d.responseStatus===200&&d.responseData)?d.responseData.translatedText:''; } catch(e) { return ''; } }
 async function translateProduct(c, i, btn) {
-const p = appData.menu[c][i]; if(!p) return; if(btn) { btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner spinning"></i> Traduco...'; }
+const list = (appData.menu[c]||[]).filter(Boolean);
+const p = list[i]; if(!p) return; if(btn) { btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner spinning"></i> Traduco...'; }
 try {
 const [ne, nd, de, dd] = await Promise.all([ p.name?translateText(p.name,'it|en'):Promise.resolve(''), p.name?translateText(p.name,'it|de'):Promise.resolve(''), p.desc?translateText(p.desc,'it|en'):Promise.resolve(''), p.desc?translateText(p.desc,'it|de'):Promise.resolve('') ]);
 const up = {}; if(ne) { p.name_en=ne; up.name_en=ne; } if(nd) { p.name_de=nd; up.name_de=nd; } if(de) { p.desc_en=de; up.desc_en=de; } if(dd) { p.desc_de=dd; up.desc_de=dd; }
-if(Object.keys(up).length) await db.ref(`menu/${c}/${i}`).update(up); showToast('✅ Tradotto!'); renderMenu();
+if(Object.keys(up).length) { appData.menu[c] = list; await db.ref(`menu/${c}/${i}`).update(up); } showToast('✅ Tradotto!'); renderMenu();
 } catch(e) { showToast('❌ Errore trad.'); } finally { if(btn) { btn.disabled=false; btn.innerHTML='<i class="fas fa-language"></i> Traduci 🌐'; } }
 }
 
@@ -1858,38 +1876,39 @@ let catIndex = 1;
 let sortedCategories = Object.keys(appData.categories).sort((a,b) => (appData.categories[a].order || 0) - (appData.categories[b].order || 0));
 
 sortedCategories.forEach(cat => {
-const ci = appData.categories[cat], pr = (appData.menu[cat]||[]).filter(Boolean), io = openCategories.has(cat), fp = pr.filter(p => p && ((p.name||'').toLowerCase().includes(st)||(p.desc||'').toLowerCase().includes(st)));
+const ci = appData.categories[cat]; if (!ci) return;
+const pr = (appData.menu[cat]||[]).filter(Boolean), io = openCategories.has(cat), fp = pr.filter(p => p && ((p.name||'').toLowerCase().includes(st)||(p.desc||'').toLowerCase().includes(st)));
 if (st && !fp.length) return;
 const catNumLabel = `#${catIndex++} `;
-h += `<div class="admin-category-accordion ${io?'open':''}" id="accordion-${cat}"><div class="admin-category-header" onclick="toggleCategoryAccordion('${cat}')"><div class="admin-category-header-left"><div class="admin-category-header-icon"><i class="fas ${ci.icon||'fa-utensils'}"></i></div><span class="admin-category-header-title">${catNumLabel}${escapeAttr(ci.name)}</span></div><span class="admin-category-header-count">${pr.length}</span><button class="btn-add-product" onclick="event.stopPropagation();addProduct('${cat}')"><i class="fas fa-plus"></i></button></div><div class="admin-category-body">`;
-h += (st?fp:pr).map((p,idx) => {
-const oi = (appData.menu[cat]||[]).indexOf(p), dis = p.disabled===true;
-return `<div class="admin-product-item ${dis?'disabled':''}"><div class="admin-product-header"><div style="display:flex;align-items:center;gap:10px;"><div class="toggle-switch ${dis?'closed':'on'}" style="transform:scale(0.8);transform-origin:left;" onclick="toggleProductAvailability('${cat}',${oi},this)"></div><span class="admin-product-name">${escapeAttr(p.name)} ${dis?'<span style="color:#f87171;font-size:0.8rem;">(ESAURITO)</span>':''}</span></div><button class="delete-product-btn" onclick="deleteProduct('${cat}',${oi})"><i class="fas fa-times"></i></button></div>
-<div class="admin-product-inputs"><div><input type="text" value="${escapeAttr(p.name)}" onchange="updateProduct('${cat}',${oi},'name',this.value)" placeholder="Nome 🇮🇹"></div><div><input type="text" value="${escapeAttr(p.name_en||'')}" onchange="updateProduct('${cat}',${oi},'name_en',this.value)" placeholder="Name 🇬🇧"></div><div><input type="text" value="${escapeAttr(p.name_de||'')}" onchange="updateProduct('${cat}',${oi},'name_de',this.value)" placeholder="Name 🇩🇪"></div>
-<div><input type="text" value="${escapeAttr(p.desc||'')}" onchange="updateProduct('${cat}',${oi},'desc',this.value)" placeholder="Descrizione 🇮🇹"></div><div><input type="text" value="${escapeAttr(p.desc_en||'')}" onchange="updateProduct('${cat}',${oi},'desc_en',this.value)" placeholder="Description 🇬🇧"></div><div><input type="text" value="${escapeAttr(p.desc_de||'')}" onchange="updateProduct('${cat}',${oi},'desc_de',this.value)" placeholder="Beschreibung 🇩🇪"></div>
-<div><input type="number" step="0.50" min="0" value="${p.price}" onchange="updateProduct('${cat}',${oi},'price',parseFloat(this.value))" placeholder="Prezzo €"></div>
-<div class="admin-product-img-wrapper">${p.img?`<img src="${p.img}" class="admin-product-img-preview" onclick="removeProductImage('${cat}',${oi})" title="Rimuovi">`:''}<label class="admin-product-img-upload"><i class="fas fa-camera"></i> ${p.img?'Cambia':'Aggiungi'} Foto<input type="file" accept="image/*" onchange="uploadProductImage('${cat}',${oi},this)"></label></div>
-<button class="btn-translate" onclick="translateProduct('${cat}',${oi},this)"><i class="fas fa-language"></i> Traduci 🌐</button></div></div>`;
+h += `<div class="admin-category-accordion ${io?'open':''}" id="accordion-${escapeAttr(cat)}"><div class="admin-category-header" onclick="toggleCategoryAccordion('${escapeAttr(cat)}')"><div class="admin-category-header-left"><div class="admin-category-header-icon"><i class="fas ${escapeAttr(ci.icon||'fa-utensils')}"></i></div><span class="admin-category-header-title">${catNumLabel}${escapeAttr(ci.name)}</span></div><span class="admin-category-header-count">${pr.length}</span><button class="btn-add-product" onclick="event.stopPropagation();addProduct('${escapeAttr(cat)}')"><i class="fas fa-plus"></i></button></div><div class="admin-category-body">`;
+h += (st?fp:pr).map((p) => {
+const oi = pr.indexOf(p), dis = p.disabled===true;
+return `<div class="admin-product-item ${dis?'disabled':''}"><div class="admin-product-header"><div style="display:flex;align-items:center;gap:10px;"><div class="toggle-switch ${dis?'closed':'on'}" style="transform:scale(0.8);transform-origin:left;" onclick="toggleProductAvailability('${escapeAttr(cat)}',${oi},this)"></div><span class="admin-product-name">${escapeAttr(p.name)} ${dis?'<span style="color:#f87171;font-size:0.8rem;">(ESAURITO)</span>':''}</span></div><button class="delete-product-btn" onclick="deleteProduct('${escapeAttr(cat)}',${oi})"><i class="fas fa-times"></i></button></div>
+<div class="admin-product-inputs"><div><input type="text" value="${escapeAttr(p.name)}" onchange="updateProduct('${escapeAttr(cat)}',${oi},'name',this.value)" placeholder="Nome 🇮🇹"></div><div><input type="text" value="${escapeAttr(p.name_en||'')}" onchange="updateProduct('${escapeAttr(cat)}',${oi},'name_en',this.value)" placeholder="Name 🇬🇧"></div><div><input type="text" value="${escapeAttr(p.name_de||'')}" onchange="updateProduct('${escapeAttr(cat)}',${oi},'name_de',this.value)" placeholder="Name 🇩🇪"></div>
+<div><input type="text" value="${escapeAttr(p.desc||'')}" onchange="updateProduct('${escapeAttr(cat)}',${oi},'desc',this.value)" placeholder="Descrizione 🇮🇹"></div><div><input type="text" value="${escapeAttr(p.desc_en||'')}" onchange="updateProduct('${escapeAttr(cat)}',${oi},'desc_en',this.value)" placeholder="Description 🇬🇧"></div><div><input type="text" value="${escapeAttr(p.desc_de||'')}" onchange="updateProduct('${escapeAttr(cat)}',${oi},'desc_de',this.value)" placeholder="Beschreibung 🇩🇪"></div>
+<div><input type="number" step="0.50" min="0" value="${escapeAttr(p.price)}" onchange="updateProduct('${escapeAttr(cat)}',${oi},'price',parseFloat(this.value))" placeholder="Prezzo €"></div>
+<div class="admin-product-img-wrapper">${p.img?`<img src="${escapeAttr(p.img)}" class="admin-product-img-preview" onclick="removeProductImage('${escapeAttr(cat)}',${oi})" title="Rimuovi">`:''}<label class="admin-product-img-upload"><i class="fas fa-camera"></i> ${p.img?'Cambia':'Aggiungi'} Foto<input type="file" accept="image/*" onchange="uploadProductImage('${escapeAttr(cat)}',${oi},this)"></label></div>
+<button class="btn-translate" onclick="translateProduct('${escapeAttr(cat)}',${oi},this)"><i class="fas fa-language"></i> Traduci 🌐</button></div></div>`;
 }).join('');
-if (!st) h += `<button class="btn-primary" style="margin-top:10px;width:100%;" onclick="addProduct('${cat}')"><i class="fas fa-plus"></i> Aggiungi Prodotto</button>`;
+if (!st) h += `<button class="btn-primary" style="margin-top:10px;width:100%;" onclick="addProduct('${escapeAttr(cat)}')"><i class="fas fa-plus"></i> Aggiungi Prodotto</button>`;
 h += '</div></div>';
 });
 c.innerHTML = (h || '<p style="color:#8a7a5a;text-align:center;padding:30px;">Nessun prodotto</p>') + '<div style="height:200px;"></div>';
 }
-function toggleProductAvailability(c,i,el) { const ns = !(appData.menu[c][i].disabled===true); appData.menu[c][i].disabled=ns; if(ns){el.classList.remove('on');el.classList.add('closed');}else{el.classList.remove('closed');el.classList.add('on');} db.ref(`menu/${c}/${i}/disabled`).set(ns); showToast(ns?'🚫 ESAURITO':'✅ DISPONIBILE'); notifyClients(); }
+function toggleProductAvailability(c,i,el) { const list = (appData.menu[c]||[]).filter(Boolean); appData.menu[c] = list; const ns = !(list[i].disabled===true); list[i].disabled=ns; if(ns){el.classList.remove('on');el.classList.add('closed');}else{el.classList.remove('closed');el.classList.add('on');} db.ref(`menu/${c}/${i}/disabled`).set(ns); showToast(ns?'🚫 ESAURITO':'✅ DISPONIBILE'); notifyClients(); }
 function toggleCategoryAccordion(c) { const el = document.getElementById('accordion-'+c); if(!el) return; document.querySelectorAll('.admin-category-accordion').forEach(a => { if(a.id!=='accordion-'+c){a.classList.remove('open');openCategories.delete(a.id.replace('accordion-',''));} }); el.classList.toggle('open'); if(el.classList.contains('open')) openCategories.add(c); else openCategories.delete(c); }
 async function addProduct(c) {
 const n = await showPrompt('Nuovo Prodotto', 'Nome (🇮🇹):', 'Es: Margherita'); if(!n||!n.trim()) return;
 const ps = await showPrompt('Prezzo', 'Prezzo (€):', 'Es: 7.00', '5.00'); if(ps===null) return; const p = parseFloat(ps.replace(',','.')); if(isNaN(p)||p<0) return;
 const ds = await showPrompt('Descrizione', 'Descrizione (opzionale):', '', '');
-if(!appData.menu[c]) appData.menu[c]=[]; appData.menu[c].push({ name:sanitize(n), price:p, desc:ds?sanitize(ds):'', disabled:false });
+appData.menu[c] = (appData.menu[c]||[]).filter(Boolean); appData.menu[c].push({ name:sanitize(n), price:p, desc:ds?sanitize(ds):'', disabled:false });
 try { await db.ref('menu/' + c).set(appData.menu[c]); showToast('✅ Aggiunto!'); renderMenu(); populatePromoProductSelect(); notifyClients(); } catch(e) { showToast('❌ Errore'); }
 }
-async function deleteProduct(c,i) { if(!await showConfirm('Eliminare Prodotto?','Irreversibile.')) return; appData.menu[c].splice(i,1); await db.ref('menu/' + c).set(appData.menu[c]); showToast('🗑️ Eliminato'); renderMenu(); populatePromoProductSelect(); notifyClients(); }
-function updateProduct(c,i,f,v) { if(f==='price'&&(isNaN(v)||v<0)) return; appData.menu[c][i][f] = f==='price'?v:sanitize(v); db.ref(`menu/${c}/${i}/${f}`).set(appData.menu[c][i][f]); debouncedNotify(); }
+async function deleteProduct(c,i) { if(!await showConfirm('Eliminare Prodotto?','Irreversibile.')) return; const list = (appData.menu[c]||[]).filter(Boolean); list.splice(i,1); appData.menu[c] = list; await db.ref('menu/' + c).set(list); showToast('🗑️ Eliminato'); renderMenu(); populatePromoProductSelect(); notifyClients(); }
+function updateProduct(c,i,f,v) { if(f==='price'&&(isNaN(v)||v<0)) return; const list = (appData.menu[c]||[]).filter(Boolean); appData.menu[c] = list; list[i][f] = f==='price'?v:sanitize(v); db.ref(`menu/${c}/${i}/${f}`).set(list[i][f]); debouncedNotify(); }
 async function compressImage(f) { try { return await imageCompression(f, { maxSizeMB:0.15, maxWidthOrHeight:800, useWebWorker:true, fileType:'image/webp' }); } catch(e) { return f; } }
-async function uploadProductImage(c,i,input) { const f=input.files[0]; if(!f) return; showToast('🗜️ Compressione...'); try { const comp=await compressImage(f); const sn=await storage.ref(`products/${c}_${i}_${Date.now()}.webp`).put(comp); appData.menu[c][i].img=await sn.ref.getDownloadURL(); await db.ref(`menu/${c}/${i}/img`).set(appData.menu[c][i].img); showToast('✅ Foto caricata!'); renderMenu(); notifyClients(); } catch(e) { showToast('❌ '+e.message); } }
-async function removeProductImage(c,i) { if(!await showConfirm('Rimuovere Foto?','Irreversibile.')) return; delete appData.menu[c][i].img; db.ref(`menu/${c}/${i}/img`).remove(); showToast('🗑️ Rimossa'); renderMenu(); notifyClients(); }
+async function uploadProductImage(c,i,input) { const f=input.files[0]; if(!f) return; showToast('🗜️ Compressione...'); try { const list = (appData.menu[c]||[]).filter(Boolean); appData.menu[c] = list; const comp=await compressImage(f); const sn=await storage.ref(`products/${c}_${i}_${Date.now()}.webp`).put(comp); list[i].img=await sn.ref.getDownloadURL(); await db.ref(`menu/${c}/${i}/img`).set(list[i].img); showToast('✅ Foto caricata!'); renderMenu(); notifyClients(); } catch(e) { showToast('❌ '+e.message); } }
+async function removeProductImage(c,i) { if(!await showConfirm('Rimuovere Foto?','Irreversibile.')) return; const list = (appData.menu[c]||[]).filter(Boolean); appData.menu[c] = list; delete list[i].img; db.ref(`menu/${c}/${i}/img`).remove(); showToast('🗑️ Rimossa'); renderMenu(); notifyClients(); }
 async function uploadHeroImage(input) { if(!input.files[0]) return; showToast('🗜️ Compressione...'); try { const comp=await compressImage(input.files[0]); const r=new FileReader(); r.onload=e=>{document.getElementById('heroPreview').src=e.target.result;document.getElementById('heroPreview').style.display='block';}; r.readAsDataURL(comp); const sn=await storage.ref('images/hero_'+Date.now()).put(comp); appData.images.hero=await sn.ref.getDownloadURL(); await db.ref('images/hero').set(appData.images.hero); showToast('✅ Salvata'); notifyClients(); } catch(e) { showToast('❌ '+e.message); } }
 function loadCategoryImageInput() {
   const c = document.getElementById('categorySelect').value;
@@ -1927,7 +1946,9 @@ function sendWhatsAppToDriver(pin) {
 const r = document.querySelector(`.driver-row[data-pin="${pin}"]`); if(!r) return; const ph = r.querySelector('.driver-phone').value.trim().replace(/\D/g,''), nm = r.querySelector('.driver-name').value.trim();
 if (!ph || ph.length < 10) { showToast('⚠️ Numero non valido'); return; }
 db.ref('drivers/'+pin+'_phone').set(ph);
-const a = document.createElement('a'); a.href = `https://wa.me/${ph.startsWith('39')?ph:'39'+ph}?text=${encodeURIComponent(`🍕 *Antica Pizzeria Grasso*\nCiao ${nm||'Fattorino'}!\nC'è un nuovo ordine disponibile.\nApri l'app per accettare! 🛵`)}`; a.target='_blank'; a.rel='noopener noreferrer'; document.body.appendChild(a); a.click(); document.body.removeChild(a); showToast('📱 WhatsApp...');
+const url = `https://wa.me/${ph.startsWith('39')?ph:'39'+ph}?text=${encodeURIComponent(`🍕 *Antica Pizzeria Grasso*\nCiao ${nm||'Fattorino'}!\nC'è un nuovo ordine disponibile.\nApri l'app per accettare! 🛵`)}`;
+openExternalUrl(url);
+showToast('📱 WhatsApp...');
 }
 async function saveDrivers() {
 const dl = {}; let err = false; const pins = new Set(); const ap = await getStoredAdminPin().catch(() => appData.settings.adminPin || "1234");
@@ -1977,7 +1998,7 @@ nocciola:{icon:'fa-seedling',colors:{gold:'#c49a6c',goldLight:'#e8c49a',goldDark
 function renderPalettes() { 
   const grid = document.getElementById('paletteGrid');
   if (!grid) return;
-  grid.innerHTML = Object.entries(palettes).map(([n,p]) => `<div class="palette-item" onclick="changePalette('${n}')" style="background:linear-gradient(135deg, ${p.colors.gold} 0%, ${p.colors.dark} 100%);" data-palette="${n}"><i class="fas ${p.icon}"></i>${n.replace('_',' ')}</div>`).join(''); 
+  grid.innerHTML = Object.entries(palettes).map(([n,p]) => `<div class="palette-item" onclick="changePalette('${escapeAttr(n)}')" style="background:linear-gradient(135deg, ${p.colors.gold} 0%, ${p.colors.dark} 100%);" data-palette="${escapeAttr(n)}"><i class="fas ${p.icon}"></i>${escapeAttr(n.replace('_',' '))}</div>`).join(''); 
   db.ref('settings/colorPalette').once('value').then(s => {
     const val = s.val()||'autunno';
     const el = document.querySelector(`[data-palette="${val}"]`);
