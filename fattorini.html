@@ -196,14 +196,25 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
 const authReadyPromise = new Promise(resolve => {
+  let resolved = false;
+  const finish = u => {
+    if (!resolved) {
+      resolved = true;
+      resolve(u || null);
+    }
+  };
   firebase.auth().onAuthStateChanged(u => {
-    if (u) { console.log('✅ Driver auth OK'); resolve(u); }
+    if (u) {
+      console.log('✅ Driver auth OK');
+      finish(u);
+    }
   });
   firebase.auth().signInAnonymously().catch(e => {
     console.error('❌ Driver auth Error:', e);
-    resolve(null);
+    finish(null);
   });
 });
+
 async function ensureAuth() {
   if (firebase.auth().currentUser) return firebase.auth().currentUser;
   return await authReadyPromise;
@@ -217,6 +228,21 @@ let pizzeriaSettings = { lat: 41.6274, lng: 15.5514 };
 let notificationSound = null;
 let wakeLock = null;
 let lastNotifiedOrderId = null;
+let activeOrdersQuery = null;
+let activeSettingsRef = null;
+let listenerGeneration = 0;
+
+function detachListeners() {
+  listenerGeneration += 1;
+  if (activeOrdersQuery) {
+    activeOrdersQuery.off();
+    activeOrdersQuery = null;
+  }
+  if (activeSettingsRef) {
+    activeSettingsRef.off();
+    activeSettingsRef = null;
+  }
+}
 
 function selectDriverTab(tabName) {
 currentTab = tabName;
@@ -260,7 +286,7 @@ localStorage.setItem(getHiddenOrdersKey(), JSON.stringify(Array.from(set)));
 
 async function requestWakeLock() {
 try {
-if ('wakeLock' in navigator) {
+if ('wakeLock' in navigator && document.visibilityState === 'visible') {
 wakeLock = await navigator.wakeLock.request('screen');
 }
 } catch (err) {}
@@ -304,6 +330,7 @@ if (orderId && lastNotifiedOrderId === orderId) return;
 if (orderId) lastNotifiedOrderId = orderId;
 if (notificationSound) {
 try {
+if (notificationSound.state === 'suspended') await notificationSound.resume();
 const osc = notificationSound.createOscillator(); const gain = notificationSound.createGain();
 osc.connect(gain); gain.connect(notificationSound.destination);
 osc.frequency.setValueAtTime(660, notificationSound.currentTime);
@@ -359,7 +386,8 @@ showToast('❌ Errore attivazione notifiche');
 
 async function registerFCMToken() {
 try {
-if (!('serviceWorker' in navigator)) return;
+if (!('serviceWorker' in navigator) || !currentDriver) return;
+await ensureAuth();
 const reg = await navigator.serviceWorker.register('/sw.js');
 if (firebase.messaging) {
 const messaging = firebase.messaging();
@@ -399,6 +427,7 @@ Object.entries(driversCache).forEach(([k, v]) => {
 if (!k.endsWith('_phone') && !k.endsWith('_fcmToken') && k === pin) foundDriverName = v;
 });
 if (foundDriverName) {
+lastNotifiedOrderId = null;
 currentDriver = { pin: pin, name: foundDriverName };
 localStorage.setItem('driver_logged_in', JSON.stringify(currentDriver));
 enterApp();
@@ -415,12 +444,12 @@ document.getElementById('mainApp').style.display = 'block';
 document.getElementById('driverNameDisplay').textContent = 'Ciao, ' + currentDriver.name;
 selectDriverTab(currentTab || 'myActive');
 initNotificationSound();
+await ensureAuth();
 requestWakeLock();
 updatePushBanner();
-if (Notification.permission === 'granted') registerFCMToken();
-await ensureAuth();
+if (Notification.permission === 'granted') await registerFCMToken();
 loadSettings();
-setupOptimizedListeners();
+await setupOptimizedListeners();
 }
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -438,17 +467,25 @@ document.getElementById('pinInput').addEventListener('keypress', e => { if (e.ke
 
 async function logout() {
 if (!await showConfirm('Uscire?', 'Vuoi effettuare il logout?')) return;
+detachListeners();
+ordersCache = {};
+lastNotifiedOrderId = null;
 localStorage.removeItem('driver_logged_in');
 currentDriver = null;
 document.getElementById('mainApp').style.display = 'none';
 document.getElementById('loginScreen').style.display = 'flex';
 document.getElementById('pinInput').value = '';
 document.getElementById('loginError').style.display = 'none';
-if (wakeLock) { wakeLock.release(); wakeLock = null; }
+if (wakeLock) {
+try { await wakeLock.release(); } catch (e) {}
+wakeLock = null;
+}
 }
 
 function loadSettings() {
-db.ref('settings').on('value', snap => {
+if (activeSettingsRef) activeSettingsRef.off();
+activeSettingsRef = db.ref('settings');
+activeSettingsRef.on('value', snap => {
 if (snap.exists()) {
 const s = snap.val();
 if (s.pizzeriaLat) pizzeriaSettings.lat = parseFloat(s.pizzeriaLat);
@@ -458,18 +495,28 @@ if (s.pizzeriaLng) pizzeriaSettings.lng = parseFloat(s.pizzeriaLng);
 }
 
 async function setupOptimizedListeners() {
+await ensureAuth();
+if (!currentDriver) return;
+detachListeners();
+const gen = listenerGeneration;
+const driverPin = currentDriver.pin;
 const ordersQuery = db.ref('ordini').orderByChild('timestamp').limitToLast(40);
+activeOrdersQuery = ordersQuery;
+
 const snap = await ordersQuery.once('value');
+if (gen !== listenerGeneration || !currentDriver || currentDriver.pin !== driverPin) return;
+
 ordersCache = {};
 snap.forEach(c => {
 const o = { id: c.key, ...c.val() };
-if (!o.assignedDriver || o.assignedDriver === currentDriver.pin) ordersCache[c.key] = o;
+if (!o.assignedDriver || o.assignedDriver === driverPin) ordersCache[c.key] = o;
 });
 renderOrders();
 
 ordersQuery.on('child_added', snap => {
+if (gen !== listenerGeneration || !currentDriver || currentDriver.pin !== driverPin) return;
 const o = { id: snap.key, ...snap.val() };
-if (!o.assignedDriver || o.assignedDriver === currentDriver.pin) {
+if (!o.assignedDriver || o.assignedDriver === driverPin) {
 const isNewAvailable = !ordersCache[snap.key] && !o.assignedDriver && o.type?.toLowerCase() === 'delivery' && ['new', 'accettato', 'preparing', 'delayed', 'ready'].includes(o.status);
 ordersCache[snap.key] = o;
 renderOrders();
@@ -478,8 +525,9 @@ if (isNewAvailable) playNotification('🍕 Nuovo Ordine Disponibile', `${o.order
 });
 
 ordersQuery.on('child_changed', snap => {
+if (gen !== listenerGeneration || !currentDriver || currentDriver.pin !== driverPin) return;
 const o = { id: snap.key, ...snap.val() };
-if (o.assignedDriver && o.assignedDriver !== currentDriver.pin) {
+if (o.assignedDriver && o.assignedDriver !== driverPin) {
 if (ordersCache[snap.key]) { delete ordersCache[snap.key]; renderOrders(); }
 return;
 }
@@ -491,6 +539,7 @@ if (wasAvailable && isNowReady) playNotification('🍕 Ordine Pronto per Consegn
 });
 
 ordersQuery.on('child_removed', snap => {
+if (gen !== listenerGeneration || !currentDriver) return;
 if (ordersCache[snap.key]) { delete ordersCache[snap.key]; renderOrders(); }
 });
 }
@@ -616,6 +665,7 @@ return `<div class="order-card ${mode === 'my' ? 'my-order' : (mode === 'availab
 
 async function acceptOrder(orderId) {
 if (!currentDriver) return;
+await ensureAuth();
 const orderRef = db.ref('ordini/' + orderId);
 try {
 const result = await orderRef.transaction(order => {
@@ -634,6 +684,7 @@ else { showToast('⚠️ Ordine non più disponibile!'); }
 async function abandonOrder(orderId) {
 if (!await showConfirm('Abbandonare Ordine?', 'L\'ordine tornerà disponibile per gli altri fattorini.', true)) return;
 try {
+await ensureAuth();
 await db.ref('ordini/' + orderId).update({ assignedDriver: null, assignedName: null, assignedAt: null });
 showToast('↩️ Ordine rilasciato');
 } catch(e) { showToast('❌ Errore'); }
@@ -642,6 +693,7 @@ showToast('↩️ Ordine rilasciato');
 async function markPicked(orderId) {
 if (!await showConfirm('Confermi il ritiro?', 'Hai ritirato l\'ordine in pizzeria?')) return;
 try {
+await ensureAuth();
 await db.ref('ordini/' + orderId).update({ status: 'picked', pickedAt: Date.now() });
 showToast('📦 Ordine segnato come RITIRATO');
 } catch(e) { showToast('❌ Errore'); }
@@ -649,6 +701,7 @@ showToast('📦 Ordine segnato come RITIRATO');
 
 async function markDelivering(orderId) {
 try {
+await ensureAuth();
 await db.ref('ordini/' + orderId).update({ status: 'delivering', deliveringAt: Date.now() });
 showToast('🛵 Sei IN CONSEGNA!');
 } catch(e) { showToast('❌ Errore'); }
@@ -657,6 +710,7 @@ showToast('🛵 Sei IN CONSEGNA!');
 async function markDelivered(orderId) {
 if (!await showConfirm('Confermi la consegna?', 'Hai consegnato l\'ordine al cliente?')) return;
 try {
+await ensureAuth();
 await db.ref('ordini/' + orderId).update({ status: 'delivered', deliveredAt: Date.now() });
 showToast('🎉 Ordine CONSEGNATO!');
 } catch(e) { showToast('❌ Errore'); }
