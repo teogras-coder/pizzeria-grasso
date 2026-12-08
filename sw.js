@@ -1,14 +1,19 @@
-const CACHE_NAME = 'grasso-admin-v1';
+const CACHE_NAME = 'grasso-app-v2';
 const STATIC_ASSETS = [
-  '/',
   '/manifest.json',
-  '/icon-admin-192.png'
+  '/manifest-clienti.json',
+  '/manifest-fattorini.json',
+  '/icon-admin-192.png',
+  '/icon-clienti-192.png',
+  '/logofattorini192.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(STATIC_ASSETS).catch(() => {}))
+      .then((cache) => Promise.all(
+        STATIC_ASSETS.map((asset) => cache.add(asset).catch(() => {}))
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -23,10 +28,17 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Gestione notifiche inviate dalla pagina tramite postMessage
+// Gestione messaggi dalla pagina (SKIP_WAITING e notifiche di sistema)
 self.addEventListener('message', (event) => {
   const data = event.data;
-  if (!data || data.type !== 'SHOW_NOTIFICATION') return;
+  if (!data) return;
+
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
+
+  if (data.type !== 'SHOW_NOTIFICATION') return;
 
   const title = data.title || '🍕 Antica Pizzeria Grasso';
   const options = {
@@ -64,13 +76,22 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-// Cache-first solo per asset statici locali; ignora richieste esterne e Firebase
+// HTML/navigazione: network-first (evita pagine vecchie bloccate in cache)
+// Icone/manifest locali: cache-first
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+    event.respondWith(
+      fetch(req).catch(() => caches.match(req))
+    );
+    return;
+  }
+
   if (!STATIC_ASSETS.includes(url.pathname)) return;
 
   event.respondWith(
