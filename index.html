@@ -869,12 +869,13 @@ function refreshInstallBannerVisibility(){
 
   if(isAppAlreadyInstalled() || localStorage.getItem(INSTALL_DISMISSED_KEY)==='1'){
     banner.classList.remove('show');
+    refreshPushBannerVisibility();
     return;
   }
 
   if(deferredPwaPrompt){
     if(btn)btn.style.display='inline-block';
-    if(desc)desc.innerHTML='Apri più velocemente il menu: tocca <strong>Installa</strong> per aggiungerla alla Home.';
+    if(desc)desc.innerHTML='Aggiungi una scorciatoia leggera sulla schermata Home per ordinare in un attimo.';
     banner.classList.add('show');
   }else if(isIosDevice()){
     if(btn)btn.style.display='none';
@@ -1932,17 +1933,17 @@ async function syncFcmToken(){
 
 async function richiediPermessoNotifiche(){
 if(!('Notification' in window))return false;
-if(Notification.permission==='granted'){syncFcmToken();return true;}
-if(Notification.permission==='denied')return false;
+if(Notification.permission==='granted'){syncFcmToken();refreshPushBannerVisibility();return true;}
+if(Notification.permission==='denied'){refreshPushBannerVisibility();return false;}
 try{
   const p=await Notification.requestPermission();
+  refreshPushBannerVisibility();
   if(p==='granted'){
-    refreshPushBannerVisibility();
     syncFcmToken();
     return true;
   }
   return false;
-}catch(e){return false;}
+}catch(e){refreshPushBannerVisibility();return false;}
 }
 async function inviaNotificaWeb(titolo,messaggio,icona='/icon-clienti-192.png'){
 try{
