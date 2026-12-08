@@ -360,11 +360,11 @@ showToast('❌ Errore attivazione notifiche');
 async function registerFCMToken() {
 try {
 if (!('serviceWorker' in navigator)) return;
-const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+const reg = await navigator.serviceWorker.register('/sw.js');
 if (firebase.messaging) {
 const messaging = firebase.messaging();
 const token = await messaging.getToken({
-vapidKey: 'BCm4X3v7K8f2R9l1P5n6T4w8Y0z2A3b4C5d6E7f8G9h0I1j2K3l4M5n6O7p8Q9r0S1t2U3v4W5x6Y7z8A9b0C1d2E3f4G5h',
+vapidKey: 'BH5o0UEFcIOyse-Rnhscl4kR9chvlcp7nP9EAn9UEpjYoEEd_ruwhxWkE570LrBVBcidHmmzdMVg8gllk3qP1fY',
 serviceWorkerRegistration: reg
 });
 if (token && currentDriver) {
