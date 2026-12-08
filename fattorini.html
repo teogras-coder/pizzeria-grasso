@@ -490,7 +490,7 @@ renderOrders();
 if (wasAvailable && isNowReady) playNotification('🍕 Ordine Pronto per Consegna!', `${o.orderId || o.id} - ${o.customerName || 'Cliente'}`, o.id + '_ready');
 });
 
-db.ref('ordini').on('child_removed', snap => {
+ordersQuery.on('child_removed', snap => {
 if (ordersCache[snap.key]) { delete ordersCache[snap.key]; renderOrders(); }
 });
 }
