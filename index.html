@@ -484,7 +484,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <body>
 <!-- Logo a scomparsa all'ingresso sulla home -->
 <div id="logoFadeEntry" class="logo-fade-entry">
-  <img id="entryFadeLogoImg" src="https://i.postimg.cc/v8Sfxb5T/IMG-1602.png" alt="Antica Pizzeria Grasso">
+  <img id="entryFadeLogoImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Antica Pizzeria Grasso">
 </div>
 
 <!-- Barra sottile LIVE in sovraimpressione con pallini colorati lampeggianti -->
@@ -532,11 +532,21 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <div class="phone-frame" id="mainApp">
 <header class="header">
 <div class="hero-section">
-  <img id="heroImg" class="hero-img" src="https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900&q=85&auto=format&fit=crop" alt="Pizza" style="background-color:var(--dark);">
+  <img id="heroImg" class="hero-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Pizza" style="background-color:var(--dark);">
   <div class="hero-overlay"></div>
 </div>
 <div id="statusBanner" class="status-banner status-closed"><span id="statusText" data-i18n="closed">🔴 CHIUSO</span></div>
 </header>
+<script>
+(function(){
+  try{
+    var b=JSON.parse(localStorage.getItem('brandingCache')||'null');
+    if(b&&b.logoUrl){var l=document.getElementById('entryFadeLogoImg');if(l)l.src=b.logoUrl;}
+    var im=JSON.parse(localStorage.getItem('imagesCache')||'null');
+    if(im&&im.hero){var h=document.getElementById('heroImg');if(h)h.src=im.hero;}
+  }catch(_){}
+})();
+</script>
 <div id="mainMenu">
 
 <!-- Info installazione PWA sulla Home -->
@@ -1369,14 +1379,15 @@ db.ref('settings').once('value'),db.ref('images').once('value'),db.ref('branding
 if(menuSnap.exists()){appData.menu=menuSnap.val();localStorage.setItem('menuCache',JSON.stringify(appData.menu));}
 if(catsSnap.exists()){appData.categories=catsSnap.val();localStorage.setItem('categoriesCache',JSON.stringify(appData.categories));}
 if(promosSnap.exists()){appData.promotions=promosSnap.val();localStorage.setItem('promoCache',JSON.stringify(appData.promotions));}
-if(settingsSnap.exists()){appData.settings={...appData.settings,...settingsSnap.val()};localStorage.setItem('settingsCache',JSON.stringify(appData.settings));updateStatusBanner();updateDeliveryPickupUI();}
+if(settingsSnap.exists()){appData.settings={...appData.settings,...settingsSnap.val()};localStorage.setItem('settingsCache',JSON.stringify(appData.settings));if(appData.settings.appVersion!==undefined)localStorage.setItem('appVersion',String(appData.settings.appVersion));updateStatusBanner();updateDeliveryPickupUI();}
 if(imagesSnap.exists()){appData.images=imagesSnap.val();localStorage.setItem('imagesCache',JSON.stringify(appData.images));}
 if(brandingSnap.exists()){appData.branding=brandingSnap.val();localStorage.setItem('brandingCache',JSON.stringify(appData.branding));}
+localStorage.setItem('cacheTimestamp',String(Date.now()));
 if(isUserScrolling){pendingDomRefresh=true;}else{showCategories();}
 applyBranding();applyImages();renderPromotionsBanner();updateStatusBanner();updateFooter();applyPaletteFromFirebase();updateCartTotals();
 if(appData.settings?.festiveEffect==='products')applyFestiveEffect('products');
 if(currentSearchCat)renderProductList(currentSearchCat,document.getElementById('productSearch')?.value||'');
-}catch(e){console.error('❌ Errore:',e);loadFromCache();}
+}catch(e){console.error('❌ Errore:',e);if(!loadFromCache()){applyBranding();applyImages();}}
 }
 function loadFromCache(){
 try{
@@ -1408,7 +1419,7 @@ currentUser=u;
 if('Notification' in window&&Notification.permission==='granted'){syncFcmToken();}
 if(!authListenersStarted){
   authListenersStarted=true;
-  if(!hasCache){forceUpdateFromServer();}else{startVersionListener();}
+  if(!hasCache){forceUpdateFromServer().then(()=>startVersionListener());}else{startVersionListener();}
   startFirebaseListeners();
 }
 });
