@@ -775,6 +775,7 @@ authDomain:"teogra-c8cf5.firebaseapp.com",
 databaseURL:"https://teogra-c8cf5-default-rtdb.europe-west1.firebasedatabase.app",
 projectId:"teogra-c8cf5",
 storageBucket:"teogra-c8cf5.firebasestorage.app",
+messagingSenderId:"686300112893",
 appId:"1:686300112893:web:e147b82f91374f12db1b94"
 };
 firebase.initializeApp(firebaseConfig);
@@ -1917,7 +1918,18 @@ async function syncFcmToken(){
         }
       });
     }
-    const token=await fcmMessaging.getToken({vapidKey:FCM_VAPID_KEY,serviceWorkerRegistration:reg});
+    let token=null;
+    try{
+      token=await fcmMessaging.getToken({vapidKey:FCM_VAPID_KEY,serviceWorkerRegistration:reg});
+    }catch(tokErr){
+      const existingSub=await reg.pushManager?.getSubscription?.().catch(()=>null);
+      if(existingSub){
+        await existingSub.unsubscribe().catch(()=>{});
+        token=await fcmMessaging.getToken({vapidKey:FCM_VAPID_KEY,serviceWorkerRegistration:reg});
+      }else{
+        throw tokErr;
+      }
+    }
     if(token){
       currentFcmToken=token;
       localStorage.setItem('apg_fcm_token',token);
