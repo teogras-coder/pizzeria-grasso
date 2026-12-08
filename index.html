@@ -1979,7 +1979,22 @@ let registration=null,lastActivity=Date.now();
 document.addEventListener('click',()=>{lastActivity=Date.now();});
 document.addEventListener('touchstart',()=>{lastActivity=Date.now();});
 document.addEventListener('scroll',()=>{lastActivity=Date.now();},{passive:true});
-swReadyPromise=navigator.serviceWorker.register('/sw.js').then(reg=>{
+async function cleanupLegacyServiceWorkers(){
+try{
+const regs=await navigator.serviceWorker.getRegistrations();
+for(const r of regs){
+const url=(r.active&&r.active.scriptURL)||(r.waiting&&r.waiting.scriptURL)||(r.installing&&r.installing.scriptURL)||'';
+if(url&&!url.endsWith('/sw.js')){
+try{
+const sub=await r.pushManager?.getSubscription?.();
+if(sub)await sub.unsubscribe().catch(()=>{});
+}catch(_){}
+await r.unregister().catch(()=>{});
+}
+}
+}catch(_){}
+}
+swReadyPromise=cleanupLegacyServiceWorkers().then(()=>navigator.serviceWorker.register('/sw.js')).then(reg=>{
 registration=reg;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&registration)registration.update();});
 registration.addEventListener('updatefound',()=>{
