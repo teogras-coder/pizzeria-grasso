@@ -19,6 +19,8 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="preconnect" href="https://teogra-c8cf5-default-rtdb.europe-west1.firebasedatabase.app" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://i.postimg.cc" crossorigin>
+<link rel="preconnect" href="https://images.unsplash.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'">
@@ -45,7 +47,7 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
   justify-content:center;
   opacity:1;
   will-change:opacity;
-  transition:opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .logo-fade-entry.fade-out{
   opacity:0;
@@ -60,7 +62,7 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
   transform:scale(0.96) translateZ(0);
   filter:drop-shadow(0 4px 12px rgba(0,0,0,0.75));
   will-change:transform, opacity;
-  transition:opacity 0.25s ease-out, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:opacity 0.35s ease-out, transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .logo-fade-entry img.logo-visible{
   opacity:1;
@@ -863,7 +865,7 @@ promo_exhausted: "❌ Promo esaurita", accettato: "✅ Accettato!", preparing: "
 ready: "✅ Pronto", picked: "📦 Ritirato dal fattorino", delivering: "🛵 In viaggio!", delivered: "🎉 Consegnato!",
 rejected: "❌ Ordine rifiutato", review_btn: "⭐ Recensisci", already_reviewed: "✅ Già recensito",
 annullato: "🗑️ Ordine annullato", sold_out: "Non Disponibile", product_not_available: "❌ Prodotto non disponibile, scegli altro!",
-app_updated: "🔄 App aggiornata!", notify_ready: "✅ Ordine Pronto!", notify_delivering: "🛵 Il fattorino è in viaggio!",
+app_updated: "🔄 App aggiornata!", notify_accepted: "✅ Ordine accettato dalla pizzeria!", notify_ready: "✅ Ordine Pronto!", notify_delivering: "🛵 Il tuo ordine è in consegna!",
 notify_delayed: "⏰ Ordine in ritardo", select_valid_time: "⚠️ Seleziona un orario valido"
 }
 };
@@ -903,6 +905,30 @@ let isUserScrolling=false;
 let scrollIdleTimer=null;
 let pendingDomRefresh=false;
 let authListenersStarted=false;
+const preloadedImageUrls=new Set();
+
+function preloadImageUrl(url){
+  if(!url||typeof url!=='string')return;
+  const clean=url.trim();
+  if(!clean||clean.startsWith('data:')||preloadedImageUrls.has(clean))return;
+  preloadedImageUrls.add(clean);
+  const img=new Image();
+  img.src=clean;
+}
+
+function preloadAppImages(){
+  const heroUrl=(appData.images&&appData.images.hero)||"https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900&q=85&auto=format&fit=crop";
+  preloadImageUrl(heroUrl);
+  if(appData.branding&&appData.branding.logoUrl)preloadImageUrl(appData.branding.logoUrl);
+  if(appData.images&&appData.images.categories){
+    Object.values(appData.images.categories).forEach(preloadImageUrl);
+  }
+  Object.values(appData.menu||{}).forEach(items=>{
+    if(Array.isArray(items)){
+      items.forEach(p=>{if(p&&p.img)preloadImageUrl(p.img);});
+    }
+  });
+}
 
 function escapeHtml(txt){
   if(txt===null||txt===undefined)return'';
@@ -1281,11 +1307,11 @@ function triggerHomeLogoFade(){
           finishSplash();
         }
       });
-      installBannerTimer=setTimeout(finishSplash,750);
+      installBannerTimer=setTimeout(finishSplash,950);
     });
   };
   const scheduleHold=()=>{
-    setTimeout(startFadeOut,950);
+    setTimeout(startFadeOut,2100);
   };
 
   if(!img||img.classList.contains('logo-visible')||(img.complete&&img.naturalWidth>1)){
@@ -1307,7 +1333,7 @@ function triggerHomeLogoFade(){
         }
         onReady();
       }
-    },1600);
+    },1800);
   }
 }
 
@@ -1513,6 +1539,7 @@ if(settingsSnap.exists()){appData.settings={...appData.settings,...settingsSnap.
 if(imagesSnap.exists()){appData.images=imagesSnap.val();localStorage.setItem('imagesCache',JSON.stringify(appData.images));}
 if(brandingSnap.exists()){appData.branding=brandingSnap.val();localStorage.setItem('brandingCache',JSON.stringify(appData.branding));}
 localStorage.setItem('cacheTimestamp',String(Date.now()));
+preloadAppImages();
 if(isUserScrolling){pendingDomRefresh=true;}else{showCategories();}
 applyBranding();applyImages(true);renderPromotionsBanner();updateStatusBanner();updateFooter();applyPaletteFromFirebase();updateCartTotals();
 if(appData.settings?.festiveEffect==='products')applyFestiveEffect('products');
@@ -1530,6 +1557,7 @@ const cachedImages=localStorage.getItem('imagesCache');if(cachedImages)appData.i
 const cachedBranding=localStorage.getItem('brandingCache');if(cachedBranding)appData.branding=JSON.parse(cachedBranding);
 const cachedSettings=localStorage.getItem('settingsCache');if(cachedSettings)appData.settings=JSON.parse(cachedSettings);
 if(Object.keys(appData.categories).length===0&&Object.keys(appData.menu).length===0)return false;
+preloadAppImages();
 showCategories();applyBranding();applyImages(true);renderPromotionsBanner();updateStatusBanner();updateFooter();
 return true;
 }catch(e){return false;}
@@ -1922,7 +1950,7 @@ function updateLiveTopOverlay(){
     const step5LabelEl=document.getElementById('liveDotStep5Label');
 
     if(codeEl)codeEl.textContent='#'+active.orderId;
-    if(step5LabelEl)step5LabelEl.textContent=isPickup?'Ritirato':'In viaggio';
+    if(step5LabelEl)step5LabelEl.textContent=isPickup?'Ritirato':'In consegna';
 
     let pct=20, currentIdx=0, label='Ricevuto • In attesa';
     if(st==='preorder'){pct=15;currentIdx=0;label='Pre-ordine programmato';}
@@ -1938,7 +1966,7 @@ function updateLiveTopOverlay(){
     else if(st==='picked'||st==='delivering'){
       pct=92;
       currentIdx=4;
-      label='🛵 In viaggio con il fattorino';
+      label='🛵 In consegna con il fattorino';
     }
 
     if(labelEl)labelEl.textContent=label;
@@ -2021,14 +2049,37 @@ if(changed){
 ch=true;x.status=finalStatus;x.delayMinutes=nextDelay;
 if((finalStatus==='rifiutato'||finalStatus==='annullato')&&mr){if(finalStatus==='rifiutato')x.motivoRifiuto=mr;else x.motivoAnnullamento=mr;}
 let titolo='🍕 Antica Pizzeria Grasso',messaggio='',icona='/icon-clienti-192.png';
-if(finalStatus==='delayed'){messaggio=nextDelay?`⏰ Ordine in ritardo (${nextDelay} min)`:'⏰ Ordine in ritardo';showToast(messaggio);playNotificationSound();if(navigator.vibrate)navigator.vibrate([250,80,250]);}
-else if(finalStatus==='ready'){messaggio=x.type==='pickup'?'✅ Il tuo ordine è pronto! Vieni a ritirarlo!':'✅ Il tuo ordine è pronto, in attesa del fattorino!';showToast(t('notify_ready'));playNotificationSound();if(navigator.vibrate)navigator.vibrate([200,100,200]);}
-else if(finalStatus==='picked'||finalStatus==='delivering'){messaggio='🛵 Il fattorino ha ritirato il tuo ordine ed è in viaggio!';showToast(t('notify_delivering'));playNotificationSound();if(navigator.vibrate)navigator.vibrate([200,100,200]);}
-else if(finalStatus==='delivered'){messaggio=x.type==='pickup'?'✅ Ordine ritirato! Grazie e buon appetito!':'🎉 Ordine consegnato! Ora puoi lasciare una recensione!';showToast(messaggio);playNotificationSound();}
-else if(finalStatus==='rifiutato'){messaggio=mr||'❌ Il tuo ordine è stato rifiutato dalla pizzeria.';playNotificationSound();if(navigator.vibrate)navigator.vibrate([500,200,500]);mostraModalRifiuto(mr||t('order_rejected_default'));}
-else if(finalStatus==='annullato'){messaggio='🗑️ Il tuo ordine è stato annullato.';playNotificationSound();if(navigator.vibrate)navigator.vibrate([300,200,300]);}
-else if(finalStatus==='accettato'){messaggio='✅ Ordine accettato dalla pizzeria!';}
-else if(finalStatus==='preparing'){messaggio='🍕 Il tuo ordine è in preparazione!';}
+const isDelivery=(x.type!=='pickup');
+if(finalStatus==='accettato'){
+  messaggio=t('notify_accepted');
+  showToast(messaggio);playNotificationSound();if(navigator.vibrate)navigator.vibrate(200);
+}
+else if(finalStatus==='delayed'){
+  messaggio=nextDelay?`⏰ Ordine in ritardo (${nextDelay} min)`:'⏰ Ordine in ritardo';
+  showToast(messaggio);playNotificationSound();if(navigator.vibrate)navigator.vibrate([250,80,250]);
+}
+else if(finalStatus==='ready'){
+  messaggio=x.type==='pickup'?'✅ Il tuo ordine è pronto! Vieni a ritirarlo!':'✅ Il tuo ordine è pronto!';
+  showToast(t('notify_ready'));playNotificationSound();if(navigator.vibrate)navigator.vibrate([200,100,200]);
+}
+else if(finalStatus==='picked'||finalStatus==='delivering'){
+  if(isDelivery){
+    messaggio=t('notify_delivering');
+    showToast(messaggio);playNotificationSound();if(navigator.vibrate)navigator.vibrate([200,100,200]);
+  }
+}
+else if(finalStatus==='delivered'){
+  messaggio=x.type==='pickup'?'✅ Ordine ritirato! Grazie e buon appetito!':'🎉 Ordine consegnato! Ora puoi lasciare una recensione!';
+  showToast(messaggio);playNotificationSound();
+}
+else if(finalStatus==='rifiutato'){
+  messaggio=mr||'❌ Il tuo ordine è stato rifiutato dalla pizzeria.';
+  playNotificationSound();if(navigator.vibrate)navigator.vibrate([500,200,500]);mostraModalRifiuto(mr||t('order_rejected_default'));
+}
+else if(finalStatus==='annullato'){
+  messaggio='🗑️ Il tuo ordine è stato annullato.';
+  playNotificationSound();if(navigator.vibrate)navigator.vibrate([300,200,300]);
+}
 if(messaggio)inviaNotificaWeb(titolo,messaggio,icona);
 }
 }
@@ -2101,7 +2152,7 @@ try{
 }
 async function inviaNotificaWeb(titolo,messaggio,icona='/icon-clienti-192.png'){
 try{
-if(!('Notification' in window)||Notification.permission!=='granted'||document.hasFocus())return;
+if(!('Notification' in window)||Notification.permission!=='granted')return;
 const opts={body:messaggio,icon:icona,badge:'/icon-clienti-192.png',tag:'order_update_'+Date.now(),requireInteraction:true,silent:false,data:{timestamp:Date.now()}};
 if('serviceWorker' in navigator){
   const reg=await navigator.serviceWorker.getRegistration();
@@ -2110,6 +2161,7 @@ if('serviceWorker' in navigator){
     return;
   }
 }
+if(document.hasFocus())return;
 const notifica=new Notification(titolo,opts);
 notifica.onclick=function(){window.focus();this.close();showMyOrders();};
 setTimeout(()=>{if(notifica)notifica.close();},10000);
@@ -2316,8 +2368,8 @@ function getOrderProgress(s, typ) {
       'preparing':  { percent: 50,  step: 1, label: 'In preparazione',       icon: '🍕', class: 'status-preparing' },
       'delayed':    { percent: 50,  step: 1, label: 'In ritardo',            icon: '⏰', class: 'status-delayed' },
       'ready':      { percent: 65,  step: 1, label: 'Pronto per fattorino',  icon: '🍕', class: 'status-ready' },
-      'picked':     { percent: 82,  step: 2, label: 'In viaggio',            icon: '🛵', class: 'status-delivering' },
-      'delivering': { percent: 88,  step: 2, label: 'In viaggio',            icon: '🛵', class: 'status-delivering' },
+      'picked':     { percent: 82,  step: 2, label: 'In consegna',           icon: '🛵', class: 'status-delivering' },
+      'delivering': { percent: 88,  step: 2, label: 'In consegna',           icon: '🛵', class: 'status-delivering' },
       'delivered':  { percent: 100, step: 3, label: 'Consegnato',            icon: '🎉', class: 'status-delivered' }
     };
     return map[s] || map['new'];
@@ -2343,10 +2395,10 @@ function renderOrderTracker(s, mr, ot, delayMinutes) {
     { label: 'Pronto',   icon: '✅' },
     { label: 'Ritirato', icon: '🎉' }
   ] : [
-    { label: 'Ricevuto',   icon: '📥' },
-    { label: 'In forno',   icon: '🍕' },
-    { label: 'In viaggio', icon: '🛵' },
-    { label: 'Consegnato', icon: '🎉' }
+    { label: 'Ricevuto',     icon: '📥' },
+    { label: 'In forno',     icon: '🍕' },
+    { label: 'In consegna',  icon: '🛵' },
+    { label: 'Consegnato',   icon: '🎉' }
   ];
 
   let badgeLabel = pr.label;
@@ -2487,6 +2539,7 @@ else{document.getElementById('checkoutBtn').disabled=false;document.getElementBy
 function updateFooter(){const footerInfo=document.getElementById('footerInfo');if(footerInfo){const city=escapeHtml(appData.branding?.city||"Manfredonia");const phone=escapeHtml(appData.settings?.visiblePhone||"0884660377");footerInfo.innerHTML=`${city} • Tel. <span id="footerPhone">${phone}</span>`;}}
 function applyBranding(){
   const logoUrl=appData.branding?.logoUrl||"https://i.postimg.cc/v8Sfxb5T/IMG-1602.png";
+  preloadImageUrl(logoUrl);
   if(window.__apgSetEntryLogo){
     window.__apgSetEntryLogo(logoUrl);
   }else{
@@ -2517,13 +2570,20 @@ l.innerHTML=catsArray.map(catItem=>{
 const c=catItem.key,i=appData.categories[c]||{};
 const p=(Array.isArray(appData.menu[c])?appData.menu[c]:[]).filter(Boolean);
 const s=(appData.images.categories&&appData.images.categories[c])||'';
+if(s)preloadImageUrl(s);
 const catName=escapeHtml(i.name||c);
-const imgBlock=s?`<div class="category-img-container"><img class="category-img" decoding="async" src="${escapeHtml(s)}" alt="${catName}" onerror="this.parentElement.style.display='none';"><div class="category-img-overlay"></div></div>`:'';
+const imgBlock=s?`<div class="category-img-container"><img class="category-img" src="${escapeHtml(s)}" alt="${catName}" onerror="this.parentElement.style.display='none';"><div class="category-img-overlay"></div></div>`:'';
 return`<div class="menu-btn-3d" onclick="showCategory('${escapeHtml(c)}')">${imgBlock}<div class="menu-btn-content"><div class="btn-content"><h3>${catName}</h3><p>${p.length} prodotti</p></div></div></div>`;
 }).join('');
 }
 
-function showCategory(c){if(!c||!appData.menu||!appData.menu[c]){showToast(t('not_available'));return}currentSearchCat=c;currentGlobalSearchQuery='';document.getElementById('productSearch').value='';document.getElementById('mainMenu').style.display='none';document.getElementById('productsView').style.display='block';document.getElementById('categoryTitle').textContent=getCategoryDisplayName(c);renderProductList(c);window.scrollTo({top:0,behavior:'instant'})}
+function showCategory(c){
+if(!c||!appData.menu||!appData.menu[c]){showToast(t('not_available'));return}
+currentSearchCat=c;currentGlobalSearchQuery='';
+const items=Array.isArray(appData.menu[c])?appData.menu[c]:[];
+items.forEach(p=>{if(p&&p.img)preloadImageUrl(p.img);});
+document.getElementById('productSearch').value='';document.getElementById('mainMenu').style.display='none';document.getElementById('productsView').style.display='block';document.getElementById('categoryTitle').textContent=getCategoryDisplayName(c);renderProductList(c);window.scrollTo({top:0,behavior:'instant'})
+}
 
 function renderProductList(cat,ft){
 if(!cat||!appData.menu||!appData.menu[cat])return;
@@ -2534,7 +2594,8 @@ if(!filtered.length){list.innerHTML=`<p style="text-align:center;color:#8a7a5a;p
 list.innerHTML=filtered.map(p=>{
 const originalIdx=items.indexOf(p);const isDisabled=p.disabled===true;const qty=isDisabled?0:getCartQty(cat,p.name);
 const displayName=escapeHtml(p.name),displayDesc=escapeHtml(p.desc||'');
-const img=p.img?`<img src="${escapeHtml(p.img)}" decoding="async" class="product-img-square" alt="${displayName}" onerror="this.style.display='none'">`:'';
+if(p.img)preloadImageUrl(p.img);
+const img=p.img?`<img src="${escapeHtml(p.img)}" class="product-img-square" alt="${displayName}" onerror="this.style.display='none'">`:'';
 const soldOutBadge=isDisabled?`<span class="product-availability-badge">${t('sold_out')}</span>`:'';
 let actions;
 if(isDisabled){actions=`<button type="button" class="add-btn-3d disabled-btn" disabled>${t('sold_out')}</button>`;}
@@ -2555,7 +2616,7 @@ if(currentSearchCat==='__GLOBAL__'){
 }
 }
 function showHome(){document.getElementById('mainMenu').style.display='block';document.getElementById('productsView').style.display='none';document.getElementById('reviewsPublicView').style.display='none';document.getElementById('myOrdersView').style.display='none';currentSearchCat='';currentGlobalSearchQuery='';const globalInput=document.getElementById('globalSearchInput');if(globalInput)globalInput.value='';updateLiveTopOverlay();refreshInstallBannerVisibility();updateProfileIndicators();}
-function applyImages(skipCategories){const HERO_FISSA="https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900&q=85&auto=format&fit=crop";const heroEl=document.getElementById('heroImg');if(heroEl){const nextHero=(appData.images&&appData.images.hero&&appData.images.hero!=="")?appData.images.hero:HERO_FISSA;if(heroEl.src!==nextHero)heroEl.src=nextHero;}if(!skipCategories)renderCategories();}
+function applyImages(skipCategories){const HERO_FISSA="https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900&q=85&auto=format&fit=crop";const heroEl=document.getElementById('heroImg');if(heroEl){const nextHero=(appData.images&&appData.images.hero&&appData.images.hero!=="")?appData.images.hero:HERO_FISSA;preloadImageUrl(nextHero);if(heroEl.src!==nextHero)heroEl.src=nextHero;}if(!skipCategories)renderCategories();}
 setTimeout(updateNavLiveDotOld,500);
 
 let searchTimeout;
@@ -2579,6 +2640,7 @@ html+=`<div style="margin-top:15px;margin-bottom:8px;border-bottom:1px solid rgb
 html+=prods.map(p=>{
 const originalIdx=items.indexOf(p);const isDisabled=p.disabled===true;const qty=isDisabled?0:getCartQty(ck,p.name);
 const displayName=escapeHtml(p.name),displayDesc=escapeHtml(p.desc||'');
+if(p.img)preloadImageUrl(p.img);
 const img=p.img?`<img src="${escapeHtml(p.img)}" class="product-img-square" alt="${displayName}" onerror="this.style.display='none'">`:'';
 const soldOutBadge=isDisabled?`<span class="product-availability-badge">${t('sold_out')}</span>`:'';
 let actions;
