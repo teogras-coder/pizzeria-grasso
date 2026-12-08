@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v2';
+const CACHE_NAME = 'grasso-app-v3';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/manifest-clienti.json',
@@ -57,6 +57,39 @@ self.addEventListener('message', (event) => {
   );
 });
 
+// Notifiche Push in arrivo da Firebase Cloud Messaging (FCM) anche ad app chiusa
+self.addEventListener('push', (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json() || {};
+    } catch (e) {
+      payload = { notification: { body: event.data.text() } };
+    }
+  }
+
+  const notif = payload.notification || {};
+  const data = payload.data || {};
+  const title = notif.title || data.title || '🍕 Antica Pizzeria Grasso';
+  const body = notif.body || data.body || '';
+  const targetUrl = data.url || (payload.fcmOptions && payload.fcmOptions.link) || '/';
+  const icon = notif.icon || data.icon || '/icon-clienti-192.png';
+  const badge = notif.badge || data.badge || icon;
+  const tag = notif.tag || data.tag || ('grasso-push-' + Date.now());
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon,
+      badge,
+      tag,
+      renotify: true,
+      vibrate: [250, 100, 250],
+      data: { url: targetUrl }
+    })
+  );
+});
+
 // Click sulla notifica: apre o porta in primo piano l'app
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
@@ -66,6 +99,9 @@ self.addEventListener('notificationclick', (event) => {
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
+          if (targetUrl && targetUrl !== '/' && 'navigate' in client && !client.url.endsWith(targetUrl)) {
+            client.navigate(targetUrl).catch(() => {});
+          }
           return client.focus();
         }
       }
