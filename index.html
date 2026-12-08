@@ -17,12 +17,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1a1209">
 <meta name="format-detection" content="telephone=no">
+<link rel="preconnect" href="https://teogra-c8cf5-default-rtdb.europe-west1.firebasedatabase.app" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Montserrat:wght@300;400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript>
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Montserrat:wght@300;400;600;700&display=swap" rel="stylesheet">
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
+</noscript>
 <style>
 :root{--gold:#d4a84b;--gold-light:#f0d78c;--gold-dark:#b8860b;--dark:#1a1209;--card:#2a1e13;--card-light:#3d2b1a;--cream:#f5e6c8;--shadow:#0a0704;}
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -30,7 +34,7 @@ html{height:100%;background:var(--dark)!important;overflow-y:scroll;-webkit-over
 body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-family:'Montserrat',sans-serif;position:relative;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow-x:hidden;overflow-y:visible;}
 .phone-frame{width:100%!important;max-width:480px!important;min-height:100%;margin:0 auto!important;background:var(--dark)!important;position:relative;z-index:10;padding-bottom:calc(125px + env(safe-area-inset-bottom))!important;}
 
-/* Ingresso home con logo grande dorato e dissolvenza su sfondo della palette */
+/* Ingresso home con logo grande dorato e dissolvenza fluida GPU */
 .logo-fade-entry{
   position:fixed;
   inset:0;
@@ -40,11 +44,11 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
   align-items:center;
   justify-content:center;
   opacity:1;
-  transition:opacity 1.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 1.35s ease-out;
+  will-change:opacity;
+  transition:opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .logo-fade-entry.fade-out{
   opacity:0;
-  visibility:hidden;
   pointer-events:none;
 }
 .logo-fade-entry img{
@@ -52,14 +56,19 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
   max-width:82vw;
   height:auto;
   object-fit:contain;
-  transform:scale(1);
-  filter:drop-shadow(0 4px 14px rgba(0,0,0,0.9)) sepia(0.32) saturate(1.55) brightness(1.08);
-  transition:transform 1.35s cubic-bezier(0.22, 1, 0.36, 1), filter 1.35s ease-out, opacity 1.35s ease-out;
+  opacity:0;
+  transform:scale(0.96) translateZ(0);
+  filter:drop-shadow(0 4px 12px rgba(0,0,0,0.75));
+  will-change:transform, opacity;
+  transition:opacity 0.25s ease-out, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.logo-fade-entry img.logo-visible{
+  opacity:1;
+  transform:scale(1) translateZ(0);
 }
 .logo-fade-entry.fade-out img{
-  transform:scale(1.12);
+  transform:scale(1.06) translateZ(0);
   opacity:0;
-  filter:drop-shadow(0 8px 22px rgba(0,0,0,0.95));
 }
 
 /* Banner compatto installazione PWA sulla Home */
@@ -486,6 +495,70 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <div id="logoFadeEntry" class="logo-fade-entry">
   <img id="entryFadeLogoImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Antica Pizzeria Grasso">
 </div>
+<script>
+(function(){
+  var DEFAULT_LOGO="https://i.postimg.cc/v8Sfxb5T/IMG-1602.png";
+  var PRE_PALETTES={
+    autunno:{gold:'#d4a84b',goldLight:'#f0d78c',goldDark:'#b8860b',dark:'#1a1209',card:'#2a1e13',cardLight:'#3d2b1a',cream:'#f5e6c8'},
+    inverno:{gold:'#a8c3d4',goldLight:'#c8d8e4',goldDark:'#7a99b0',dark:'#1a2530',card:'#203040',cardLight:'#304050',cream:'#e8f0f5'},
+    primavera:{gold:'#8cd4a8',goldLight:'#b0e8c8',goldDark:'#60b080',dark:'#1a2d1f',card:'#1e3828',cardLight:'#2e4838',cream:'#e8f5ec'},
+    estate:{gold:'#e8a84b',goldLight:'#f0c878',goldDark:'#c08030',dark:'#2d1f10',card:'#352010',cardLight:'#453020',cream:'#f5e8d0'},
+    natale:{gold:'#c41e3a',goldLight:'#e84860',goldDark:'#901020',dark:'#0f2018',card:'#152820',cardLight:'#253830',cream:'#f5e8e8'},
+    san_valentino:{gold:'#ff4d6d',goldLight:'#ff8098',goldDark:'#d02040',dark:'#1a0a0f',card:'#201018',cardLight:'#302028',cream:'#f5e8ec'},
+    notte:{gold:'#7209b7',goldLight:'#a040d0',goldDark:'#5005a0',dark:'#050510',card:'#0a0a1a',cardLight:'#1a1a2a',cream:'#e8e0f5'},
+    panna:{gold:'#2c1e14',goldLight:'#4a3728',goldDark:'#1a0f08',dark:'#ffffff',card:'#ffffff',cardLight:'#fdf6ec',cream:'#2c1e14'},
+    crema:{gold:'#f0d9a8',goldLight:'#fff0c8',goldDark:'#d0b888',dark:'#2a2118',card:'#352e26',cardLight:'#453e36',cream:'#fff8e8'},
+    cioccolato:{gold:'#c48a5a',goldLight:'#e8b88a',goldDark:'#8b5a2b',dark:'#1a1209',card:'#251a10',cardLight:'#352a1a',cream:'#f5e6c8'},
+    pistacchio:{gold:'#a8c686',goldLight:'#c8e8a8',goldDark:'#7aa85a',dark:'#1e2618',card:'#26301e',cardLight:'#36402e',cream:'#eef5e8'},
+    vaniglia:{gold:'#f5e6a8',goldLight:'#fff8c8',goldDark:'#d4c48a',dark:'#2a2618',card:'#353122',cardLight:'#454132',cream:'#fffff0'},
+    nocciola:{gold:'#c49a6c',goldLight:'#e8c49a',goldDark:'#a07a4a',dark:'#231a12',card:'#352a1e',cardLight:'#453a2e',cream:'#f5ece0'}
+  };
+  try{
+    var pn=localStorage.getItem('grasso_current_palette');
+    var pc=pn&&PRE_PALETTES[pn];
+    if(pc){var r=document.documentElement;Object.keys(pc).forEach(function(k){r.style.setProperty('--'+k,pc[k]);});}
+  }catch(_){}
+  window.__apgSetEntryLogo=function(url){
+    var img=document.getElementById('entryFadeLogoImg');
+    if(!img)return;
+    var target=(url&&String(url).trim())||DEFAULT_LOGO;
+    if(img.getAttribute('data-target-src')===target&&img.complete&&img.naturalWidth>1){
+      img.classList.add('logo-visible');
+      return;
+    }
+    img.setAttribute('data-target-src',target);
+    img.onload=function(){if(img.naturalWidth>1)img.classList.add('logo-visible');};
+    img.onerror=function(){
+      if(target!==DEFAULT_LOGO){
+        img.setAttribute('data-target-src',DEFAULT_LOGO);
+        img.src=DEFAULT_LOGO;
+      }else{
+        img.classList.add('logo-visible');
+      }
+    };
+    img.src=target;
+    if(img.complete&&img.naturalWidth>1)img.classList.add('logo-visible');
+  };
+  try{
+    var b=JSON.parse(localStorage.getItem('brandingCache')||'null');
+    if(b&&b.logoUrl){
+      window.__apgSetEntryLogo(b.logoUrl);
+    }else if(localStorage.getItem('cacheTimestamp')){
+      window.__apgSetEntryLogo(DEFAULT_LOGO);
+    }else if(window.fetch){
+      fetch('https://teogra-c8cf5-default-rtdb.europe-west1.firebasedatabase.app/branding.json')
+        .then(function(res){return res.ok?res.json():null;})
+        .then(function(data){
+          if(data){try{localStorage.setItem('brandingCache',JSON.stringify(data));}catch(_){}}
+          window.__apgSetEntryLogo((data&&data.logoUrl)||DEFAULT_LOGO);
+        })
+        .catch(function(){window.__apgSetEntryLogo(DEFAULT_LOGO);});
+    }else{
+      window.__apgSetEntryLogo(DEFAULT_LOGO);
+    }
+  }catch(_){window.__apgSetEntryLogo(DEFAULT_LOGO);}
+})();
+</script>
 
 <!-- Barra sottile LIVE in sovraimpressione con pallini colorati lampeggianti -->
 <div id="liveTopOverlay" class="live-top-overlay" onclick="showMyOrders()">
@@ -540,10 +613,22 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <script>
 (function(){
   try{
-    var b=JSON.parse(localStorage.getItem('brandingCache')||'null');
-    if(b&&b.logoUrl){var l=document.getElementById('entryFadeLogoImg');if(l)l.src=b.logoUrl;}
     var im=JSON.parse(localStorage.getItem('imagesCache')||'null');
-    if(im&&im.hero){var h=document.getElementById('heroImg');if(h)h.src=im.hero;}
+    var h=document.getElementById('heroImg');
+    if(h){
+      if(im&&im.hero){
+        h.src=im.hero;
+      }else if(!localStorage.getItem('cacheTimestamp')&&window.fetch){
+        fetch('https://teogra-c8cf5-default-rtdb.europe-west1.firebasedatabase.app/images.json')
+          .then(function(res){return res.ok?res.json():null;})
+          .then(function(data){
+            if(data){
+              try{localStorage.setItem('imagesCache',JSON.stringify(data));}catch(_){}
+              if(data.hero)h.src=data.hero;
+            }
+          }).catch(function(){});
+      }
+    }
   }catch(_){}
 })();
 </script>
@@ -733,6 +818,10 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <div class="toast-3d" id="toast"></div>
 <div id="cookieBanner"><p><span data-i18n="cookie_text">Utilizziamo cookie tecnici.</span> <a onclick="openPrivacyModal()" style="color:var(--gold);cursor:pointer;" data-i18n="privacy_policy">Privacy Policy</a></p><button onclick="acceptCookies()" data-i18n="accept">Accetta</button></div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
 <script>
 const translations = {
 it: {
@@ -1159,6 +1248,7 @@ async function logoutProfile(){
 
 function triggerHomeLogoFade(){
   const el=document.getElementById('logoFadeEntry');
+  const img=document.getElementById('entryFadeLogoImg');
   const banner=document.getElementById('installHomeBanner');
   if(banner)banner.classList.remove('show');
   if(installBannerTimer)clearTimeout(installBannerTimer);
@@ -1170,15 +1260,55 @@ function triggerHomeLogoFade(){
   }
 
   introLogoDone=false;
+  el.style.display='flex';
   el.classList.remove('fade-out');
-  setTimeout(()=>{
-    el.classList.add('fade-out');
-  }, 2200);
 
-  installBannerTimer=setTimeout(()=>{
+  let fadeStarted=false;
+  const finishSplash=()=>{
+    if(introLogoDone)return;
     introLogoDone=true;
+    el.style.display='none';
     refreshInstallBannerVisibility();
-  }, 3600);
+  };
+  const startFadeOut=()=>{
+    if(fadeStarted)return;
+    fadeStarted=true;
+    requestAnimationFrame(()=>{
+      el.classList.add('fade-out');
+      el.addEventListener('transitionend',function onEnd(ev){
+        if(ev.target===el&&ev.propertyName==='opacity'){
+          el.removeEventListener('transitionend',onEnd);
+          finishSplash();
+        }
+      });
+      installBannerTimer=setTimeout(finishSplash,750);
+    });
+  };
+  const scheduleHold=()=>{
+    setTimeout(startFadeOut,950);
+  };
+
+  if(!img||img.classList.contains('logo-visible')||(img.complete&&img.naturalWidth>1)){
+    if(img)img.classList.add('logo-visible');
+    scheduleHold();
+  }else{
+    let settled=false;
+    const onReady=()=>{
+      if(settled)return;
+      settled=true;
+      img.classList.add('logo-visible');
+      scheduleHold();
+    };
+    img.addEventListener('load',()=>{if(img.naturalWidth>1)onReady();},{once:true});
+    setTimeout(()=>{
+      if(!settled){
+        if(window.__apgSetEntryLogo&&(!img.getAttribute('data-target-src'))){
+          window.__apgSetEntryLogo(appData.branding?.logoUrl);
+        }
+        onReady();
+      }
+    },1600);
+  }
 }
 
 function persistCheckoutCustomerProfile(){
@@ -1384,7 +1514,7 @@ if(imagesSnap.exists()){appData.images=imagesSnap.val();localStorage.setItem('im
 if(brandingSnap.exists()){appData.branding=brandingSnap.val();localStorage.setItem('brandingCache',JSON.stringify(appData.branding));}
 localStorage.setItem('cacheTimestamp',String(Date.now()));
 if(isUserScrolling){pendingDomRefresh=true;}else{showCategories();}
-applyBranding();applyImages();renderPromotionsBanner();updateStatusBanner();updateFooter();applyPaletteFromFirebase();updateCartTotals();
+applyBranding();applyImages(true);renderPromotionsBanner();updateStatusBanner();updateFooter();applyPaletteFromFirebase();updateCartTotals();
 if(appData.settings?.festiveEffect==='products')applyFestiveEffect('products');
 if(currentSearchCat)renderProductList(currentSearchCat,document.getElementById('productSearch')?.value||'');
 }catch(e){console.error('❌ Errore:',e);if(!loadFromCache()){applyBranding();applyImages();}}
@@ -1400,7 +1530,7 @@ const cachedImages=localStorage.getItem('imagesCache');if(cachedImages)appData.i
 const cachedBranding=localStorage.getItem('brandingCache');if(cachedBranding)appData.branding=JSON.parse(cachedBranding);
 const cachedSettings=localStorage.getItem('settingsCache');if(cachedSettings)appData.settings=JSON.parse(cachedSettings);
 if(Object.keys(appData.categories).length===0&&Object.keys(appData.menu).length===0)return false;
-showCategories();applyBranding();applyImages();renderPromotionsBanner();updateStatusBanner();updateFooter();
+showCategories();applyBranding();applyImages(true);renderPromotionsBanner();updateStatusBanner();updateFooter();
 return true;
 }catch(e){return false;}
 }
@@ -1430,11 +1560,12 @@ cleanLocalHistory();
 try{const s=localStorage.getItem('pizzeria_cart_v3');if(s){const p=JSON.parse(s);if(Array.isArray(p)&&p.length>0){cart=p;updateCartBadge();}}}catch(e){}
 renderMyOrders();
 setInterval(updateStatusBanner,60000);
-setTimeout(()=>{richiediPermessoNotifiche();},2000);
+setTimeout(()=>{richiediPermessoNotifiche();},2400);
 }
 
 function startFirebaseListeners(){
-startStatusListener();startServicesListener();loadReviewsPublic();loadReviewsHome();startOrderStatusTracking();controllaRifiutiCliente();applyPaletteFromFirebase();startFestiveEffectListener();
+startStatusListener();startServicesListener();loadReviewsHome();startOrderStatusTracking();controllaRifiutiCliente();applyPaletteFromFirebase();
+setTimeout(()=>{loadReviewsPublic();startFestiveEffectListener();},1800);
 }
 
 function checkIfOpen(){
@@ -2356,8 +2487,12 @@ else{document.getElementById('checkoutBtn').disabled=false;document.getElementBy
 function updateFooter(){const footerInfo=document.getElementById('footerInfo');if(footerInfo){const city=escapeHtml(appData.branding?.city||"Manfredonia");const phone=escapeHtml(appData.settings?.visiblePhone||"0884660377");footerInfo.innerHTML=`${city} • Tel. <span id="footerPhone">${phone}</span>`;}}
 function applyBranding(){
   const logoUrl=appData.branding?.logoUrl||"https://i.postimg.cc/v8Sfxb5T/IMG-1602.png";
-  const fadeLogo=document.getElementById('entryFadeLogoImg');
-  if(fadeLogo)fadeLogo.src=logoUrl;
+  if(window.__apgSetEntryLogo){
+    window.__apgSetEntryLogo(logoUrl);
+  }else{
+    const fadeLogo=document.getElementById('entryFadeLogoImg');
+    if(fadeLogo)fadeLogo.src=logoUrl;
+  }
 }
 
 function renderPromotionsBanner(){
@@ -2383,7 +2518,7 @@ const c=catItem.key,i=appData.categories[c]||{};
 const p=(Array.isArray(appData.menu[c])?appData.menu[c]:[]).filter(Boolean);
 const s=(appData.images.categories&&appData.images.categories[c])||'';
 const catName=escapeHtml(i.name||c);
-const imgBlock=s?`<div class="category-img-container"><img class="category-img" src="${escapeHtml(s)}" alt="${catName}" onerror="this.parentElement.style.display='none';"><div class="category-img-overlay"></div></div>`:'';
+const imgBlock=s?`<div class="category-img-container"><img class="category-img" decoding="async" src="${escapeHtml(s)}" alt="${catName}" onerror="this.parentElement.style.display='none';"><div class="category-img-overlay"></div></div>`:'';
 return`<div class="menu-btn-3d" onclick="showCategory('${escapeHtml(c)}')">${imgBlock}<div class="menu-btn-content"><div class="btn-content"><h3>${catName}</h3><p>${p.length} prodotti</p></div></div></div>`;
 }).join('');
 }
@@ -2399,7 +2534,7 @@ if(!filtered.length){list.innerHTML=`<p style="text-align:center;color:#8a7a5a;p
 list.innerHTML=filtered.map(p=>{
 const originalIdx=items.indexOf(p);const isDisabled=p.disabled===true;const qty=isDisabled?0:getCartQty(cat,p.name);
 const displayName=escapeHtml(p.name),displayDesc=escapeHtml(p.desc||'');
-const img=p.img?`<img src="${escapeHtml(p.img)}" class="product-img-square" alt="${displayName}" onerror="this.style.display='none'">`:'';
+const img=p.img?`<img src="${escapeHtml(p.img)}" decoding="async" class="product-img-square" alt="${displayName}" onerror="this.style.display='none'">`:'';
 const soldOutBadge=isDisabled?`<span class="product-availability-badge">${t('sold_out')}</span>`:'';
 let actions;
 if(isDisabled){actions=`<button type="button" class="add-btn-3d disabled-btn" disabled>${t('sold_out')}</button>`;}
@@ -2420,7 +2555,7 @@ if(currentSearchCat==='__GLOBAL__'){
 }
 }
 function showHome(){document.getElementById('mainMenu').style.display='block';document.getElementById('productsView').style.display='none';document.getElementById('reviewsPublicView').style.display='none';document.getElementById('myOrdersView').style.display='none';currentSearchCat='';currentGlobalSearchQuery='';const globalInput=document.getElementById('globalSearchInput');if(globalInput)globalInput.value='';updateLiveTopOverlay();refreshInstallBannerVisibility();updateProfileIndicators();}
-function applyImages(){const HERO_FISSA="https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900&q=85&auto=format&fit=crop";const heroEl=document.getElementById('heroImg');if(heroEl){if(appData.images&&appData.images.hero&&appData.images.hero!==""){heroEl.src=appData.images.hero;}else{heroEl.src=HERO_FISSA;}}renderCategories();}
+function applyImages(skipCategories){const HERO_FISSA="https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900&q=85&auto=format&fit=crop";const heroEl=document.getElementById('heroImg');if(heroEl){const nextHero=(appData.images&&appData.images.hero&&appData.images.hero!=="")?appData.images.hero:HERO_FISSA;if(heroEl.src!==nextHero)heroEl.src=nextHero;}if(!skipCategories)renderCategories();}
 setTimeout(updateNavLiveDotOld,500);
 
 let searchTimeout;
