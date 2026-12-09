@@ -1,11 +1,28 @@
-const CACHE_NAME = 'grasso-app-v3';
+const CACHE_NAME = 'grasso-app-v5';
+const IMG_CACHE_NAME = 'grasso-images-v2';
+
 const STATIC_ASSETS = [
   '/manifest.json',
   '/manifest-clienti.json',
   '/manifest-fattorini.json',
   '/icon-admin-192.png',
+  '/icon-admin-512.png',
   '/icon-clienti-192.png',
-  '/logofattorini192.png'
+  '/icon-clienti-512.png',
+  '/logofattorini192.png',
+  '/logofattorini512.png',
+  '/logo.png'
+];
+
+const EXTERNAL_IMAGE_HOSTS = [
+  'i.imgur.com',
+  'imgur.com',
+  'i.postimg.cc',
+  'postimg.cc',
+  'firebasestorage.googleapis.com',
+  'teogra-c8cf5.firebasestorage.app',
+  'storage.googleapis.com',
+  'images.unsplash.com'
 ];
 
 self.addEventListener('install', (event) => {
@@ -19,10 +36,11 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  const validCaches = [CACHE_NAME, IMG_CACHE_NAME];
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys.filter((key) => !validCaches.includes(key)).map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
@@ -112,14 +130,41 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-// HTML/navigazione: network-first (evita pagine vecchie bloccate in cache)
-// Icone/manifest locali: cache-first
+function isCacheableExternalImage(req, url) {
+  if (url.protocol !== 'https:') return false;
+  if (url.hostname.includes('openstreetmap.org')) return false;
+  if (req.destination === 'image') return true;
+  const hostAllowed = EXTERNAL_IMAGE_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith('.' + h));
+  if (!hostAllowed) return false;
+  return /\.(png|jpe?g|webp|gif|svg|avif)(\?|$)/i.test(url.pathname) || url.hostname.includes('firebasestorage.googleapis.com');
+}
+
+// HTML/navigazione: network-first
+// Asset statici locali e immagini esterne (Imgur/postimg/Firebase/Unsplash): cache-first
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+
+  if (url.origin !== self.location.origin) {
+    if (!isCacheableExternalImage(req, url)) return;
+
+    event.respondWith(
+      caches.open(IMG_CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res && (res.status === 200 || res.type === 'opaque')) {
+              cache.put(req, res.clone()).catch(() => {});
+            }
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
 
   if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
     event.respondWith(
@@ -131,7 +176,7 @@ self.addEventListener('fetch', (event) => {
   if (!STATIC_ASSETS.includes(url.pathname)) return;
 
   event.respondWith(
-    caches.match(req).then((cached) => {
+    caches.match(req, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
         if (res && res.status === 200) {
