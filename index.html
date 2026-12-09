@@ -906,6 +906,7 @@ let isUserScrolling=false;
 let scrollIdleTimer=null;
 let pendingDomRefresh=false;
 let authListenersStarted=false;
+let promoNotifyListener=null;
 const preloadedImageUrls=new Set();
 
 function preloadImageUrl(url){
@@ -1442,6 +1443,38 @@ showToast(t('app_updated'));
 });
 }
 
+function startPromoNotifyListener(){
+  if(promoNotifyListener)return;
+  promoNotifyListener=db.ref('promotions').on('value',snap=>{
+    const promos=snap.val()||{};
+    const td=toLocalISODate();
+    const activeEntry=Object.entries(promos).find(([id,p])=>
+      p && p.active &&
+      (!p.startDate || p.startDate<=td) &&
+      (!p.endDate || p.endDate>=td) &&
+      ((p.currentUses||0) < (p.maxUses||0)) &&
+      Array.isArray(p.products) && p.products.length>0
+    );
+    if(!activeEntry)return;
+    const [promoId,p]=activeEntry;
+    const signature=`${promoId}|${p.title||''}|${p.message||''}|${p.startDate||''}|${p.endDate||''}`;
+    const lastNotified=localStorage.getItem('apg_last_notified_promo');
+    if(!lastNotified){
+      localStorage.setItem('apg_last_notified_promo',signature);
+      return;
+    }
+    if(lastNotified!==signature){
+      localStorage.setItem('apg_last_notified_promo',signature);
+      const titolo='🎁 Antica Pizzeria Grasso';
+      const msg=`${p.title||'Nuova Promozione'} — ${p.message||'Offerta speciale attiva ora!'}`;
+      showToast(`🎁 ${msg}`);
+      playNotificationSound();
+      if(navigator.vibrate)navigator.vibrate([200,100,200]);
+      inviaNotificaWeb(titolo,msg,'/icon-clienti-192.png');
+    }
+  });
+}
+
 function t(key){return(translations[currentLang]&&translations[currentLang][key])||translations.it[key]||key}
 function applyTranslations(){
 document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.getAttribute('data-i18n');const val=t(k);if(val)el.innerHTML=val;});
@@ -1615,7 +1648,7 @@ setTimeout(()=>{richiediPermessoNotifiche();},2400);
 }
 
 function startFirebaseListeners(){
-startStatusListener();startServicesListener();loadReviewsHome();startOrderStatusTracking();controllaRifiutiCliente();applyPaletteFromFirebase();
+startStatusListener();startServicesListener();loadReviewsHome();startOrderStatusTracking();controllaRifiutiCliente();applyPaletteFromFirebase();startPromoNotifyListener();
 setTimeout(()=>{loadReviewsPublic();startFestiveEffectListener();},1800);
 }
 
@@ -2106,7 +2139,9 @@ else if(finalStatus==='annullato'){
 const shouldNotifySystem=
   finalStatus==='accettato'||
   finalStatus==='ready'||
-  (finalStatus==='delivering'&&isDelivery);
+  (finalStatus==='delivering'&&isDelivery)||
+  finalStatus==='annullato'||
+  finalStatus==='rifiutato';
 if(messaggio&&shouldNotifySystem)inviaNotificaWeb(titolo,messaggio,icona);
 }
 }
