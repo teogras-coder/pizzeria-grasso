@@ -1547,13 +1547,18 @@ function setupPushListeners() {
       const dt = c.createdAt ? new Date(c.createdAt).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
       const st = c.status === 'sent'
         ? `<span style="color:#4ade80;">✅ Inviata (${Number(c.sentCount || 0)})</span>`
-        : (c.status === 'sending' ? '<span style="color:#fbbf24;">⏳ Invio...</span>' : '<span style="color:#60a5fa;">🕒 In coda Raspberry</span>');
+        : (c.status === 'sending'
+          ? '<span style="color:#fbbf24;">⏳ Invio...</span>'
+          : (c.status === 'failed' || c.status === 'expired'
+            ? `<span style="color:#f87171;">❌ ${c.status === 'expired' ? 'Scaduta' : 'Invio fallito'}</span>`
+            : '<span style="color:#60a5fa;">🕒 In coda Raspberry</span>'));
       return `<div style="background:rgba(0,0,0,0.22);border:1px solid rgba(212,168,75,0.18);border-radius:10px;padding:8px 10px;margin-bottom:6px;">
         <div style="display:flex;justify-content:space-between;gap:8px;font-size:0.78rem;font-weight:700;color:var(--cream);">
           <span>${escapeAttr(c.title || '')}</span>
           <span>${st}</span>
         </div>
         <div style="font-size:0.74rem;color:#a08b6d;margin-top:3px;">${escapeAttr(c.body || '')}</div>
+        ${c.error ? `<div style="font-size:0.7rem;color:#f87171;margin-top:3px;">${escapeAttr(c.error)}</div>` : ''}
         <div style="font-size:0.68rem;color:#8a7a5a;margin-top:3px;text-align:right;">${dt}</div>
       </div>`;
     }).join('');
