@@ -1770,9 +1770,18 @@ if (!navigator.geolocation) { showToast('❌ No GPS'); return; } showToast('📍
 try { const p = await new Promise((r,j)=>navigator.geolocation.getCurrentPosition(r,j,{enableHighAccuracy:true,timeout:15000})); document.getElementById('pizzeriaLat').value = p.coords.latitude.toFixed(6); document.getElementById('pizzeriaLng').value = p.coords.longitude.toFixed(6); showToast('✅ Ottenuta!'); } catch(e) { showToast('❌ Errore GPS'); }
 }
 function saveDeliveryGPS() {
-const lat = parseFloat(document.getElementById('pizzeriaLat').value.replace(',','.')), lng = parseFloat(document.getElementById('pizzeriaLng').value.replace(',','.')), b = parseFloat(document.getElementById('deliveryBaseFee').value.replace(',','.')), m = parseFloat(document.getElementById('deliveryMaxRadius').value.replace(',','.')), e = parseFloat(document.getElementById('deliveryExtraRadius').value.replace(',','.')), f = parseFloat(document.getElementById('deliveryExtraFee').value.replace(',','.'));
-if (isNaN(lat)||isNaN(lng)||e<=m||m<=0||e<=0) { showToast('❌ Dati GPS non validi'); return; }
-db.ref('settings').update({ pizzeriaLat:lat, pizzeriaLng:lng, deliveryBaseFee:isNaN(b)?3:b, deliveryMaxRadius:isNaN(m)?4:m, deliveryExtraRadius:isNaN(e)?6:e, deliveryExtraFee:isNaN(f)?2:f }).then(()=>{ showToast('✅ GPS Salvato!'); updateDeliveryInfo(); notifyClients(); }).catch(err=>showToast('❌ '+err.message));
+const readNumber = id => parseFloat(document.getElementById(id).value.replace(',','.'));
+const lat = readNumber('pizzeriaLat'), lng = readNumber('pizzeriaLng');
+const baseFeeInput = readNumber('deliveryBaseFee'), maxRadiusInput = readNumber('deliveryMaxRadius'), extraRadiusInput = readNumber('deliveryExtraRadius'), extraFeeInput = readNumber('deliveryExtraFee');
+const b = Number.isFinite(baseFeeInput) ? baseFeeInput : 3;
+const m = Number.isFinite(maxRadiusInput) ? maxRadiusInput : 4;
+const e = Number.isFinite(extraRadiusInput) ? extraRadiusInput : 6;
+const f = Number.isFinite(extraFeeInput) ? extraFeeInput : 2;
+if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) { showToast('❌ Inserisci latitudine e longitudine GPS valide'); return; }
+if (m <= 0) { showToast('❌ Il raggio massimo di consegna deve essere maggiore di 0 km'); return; }
+if (e <= m) { showToast('❌ Il raggio supplemento deve essere maggiore del raggio massimo'); return; }
+if (b < 0 || f < 0) { showToast('❌ I costi non possono essere negativi'); return; }
+db.ref('settings').update({ pizzeriaLat:lat, pizzeriaLng:lng, deliveryBaseFee:b, deliveryMaxRadius:m, deliveryExtraRadius:e, deliveryExtraFee:f }).then(()=>{ showToast('✅ GPS Salvato!'); updateDeliveryInfo(); notifyClients(); }).catch(err=>showToast('❌ '+err.message));
 }
 function saveServices() { db.ref('settings').update({ minDeliveryOrder: parseFloat(document.getElementById('minDeliveryInput').value)||0, deliveryEnabled: document.getElementById('deliveryToggle').classList.contains('on'), pickupEnabled: document.getElementById('pickupToggle').classList.contains('on') }).then(()=>{ showToast('✅ Salvato'); notifyClients(); }); }
 function toggleSwitch(el) {
