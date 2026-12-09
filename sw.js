@@ -1,7 +1,10 @@
-const CACHE_NAME = 'grasso-app-v5';
+const CACHE_NAME = 'grasso-app-v6';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
+  '/index.html',
+  '/admin.html',
+  '/fattorini.html',
   '/manifest.json',
   '/manifest-clienti.json',
   '/manifest-fattorini.json',
@@ -133,10 +136,9 @@ self.addEventListener('notificationclick', (event) => {
 function isCacheableExternalImage(req, url) {
   if (url.protocol !== 'https:') return false;
   if (url.hostname.includes('openstreetmap.org')) return false;
-  if (req.destination === 'image') return true;
   const hostAllowed = EXTERNAL_IMAGE_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith('.' + h));
   if (!hostAllowed) return false;
-  return /\.(png|jpe?g|webp|gif|svg|avif)(\?|$)/i.test(url.pathname) || url.hostname.includes('firebasestorage.googleapis.com');
+  return req.destination === 'image' || /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(url.pathname) || url.hostname.includes('firebasestorage.googleapis.com');
 }
 
 // HTML/navigazione: network-first
@@ -156,7 +158,10 @@ self.addEventListener('fetch', (event) => {
           if (cached) return cached;
           return fetch(req).then((res) => {
             if (res && (res.status === 200 || res.type === 'opaque')) {
-              cache.put(req, res.clone()).catch(() => {});
+              return cache.put(req, res.clone()).then(() => res, (error) => {
+                console.error('Impossibile salvare l’immagine nella cache:', error);
+                return res;
+              });
             }
             return res;
           });
@@ -168,7 +173,20 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
     event.respondWith(
-      fetch(req).catch(() => caches.match(req))
+      fetch(req).then((res) => {
+        if (!res || !res.ok) return res;
+        return caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
+          .then(() => res, (error) => {
+            console.error('Impossibile salvare la pagina nella cache offline:', error);
+            return res;
+          });
+      }).catch(() =>
+        caches.open(CACHE_NAME).then((cache) =>
+          cache.match(req, { ignoreSearch: true }).then((cached) =>
+            cached || (url.pathname === '/' ? cache.match('/index.html') : undefined)
+          )
+        ).then((cached) => cached || Response.error())
+      )
     );
     return;
   }
@@ -176,15 +194,17 @@ self.addEventListener('fetch', (event) => {
   if (!STATIC_ASSETS.includes(url.pathname)) return;
 
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((cached) => {
+    caches.open(CACHE_NAME).then((cache) => cache.match(req, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
         if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          return cache.put(req, res.clone()).then(() => res, (error) => {
+            console.error('Impossibile salvare la risorsa nella cache:', error);
+            return res;
+          });
         }
         return res;
       });
-    })
+    }))
   );
 });
