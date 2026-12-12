@@ -2257,6 +2257,9 @@ await r.unregister().catch(()=>{});
 swReadyPromise=cleanupLegacyServiceWorkers().then(()=>navigator.serviceWorker.register('/sw.js')).then(reg=>{
 registration=reg;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&registration)registration.update();});
+window.addEventListener('pageshow',()=>{if(registration)registration.update();});
+window.addEventListener('focus',()=>{if(registration)registration.update();});
+setInterval(()=>{if(document.visibilityState==='visible'&&registration)registration.update();},60*60*1000);
 registration.addEventListener('updatefound',()=>{
 const newSW=registration.installing;
 if(!newSW)return;
