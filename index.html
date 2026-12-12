@@ -2011,13 +2011,13 @@ function updateLiveTopOverlay(){
     let pct=20, currentIdx=0, label='Ricevuto • In attesa';
     if(st==='preorder'){pct=15;currentIdx=0;label='Pre-ordine programmato';}
     else if(st==='new'){pct=20;currentIdx=0;label='Ricevuto • In attesa';}
-    else if(st==='accettato'){pct=40;currentIdx=1;label='Accettato dalla pizzeria';}
-    else if(st==='preparing'){pct=60;currentIdx=2;label='In preparazione / In forno';}
-    else if(st==='delayed'){pct=60;currentIdx=2;label=active.delayMinutes?`In ritardo (+${active.delayMinutes} min)`:'In ritardo';}
+    else if(st==='accettato'){pct=40;currentIdx=1;label=active.assignedName?`Fattorino assegnato: ${active.assignedName}`:'Accettato dalla pizzeria';}
+    else if(st==='preparing'){pct=60;currentIdx=2;label=active.assignedName?`In preparazione - Fattorino: ${active.assignedName}`:'In preparazione / In forno';}
+    else if(st==='delayed'){pct=60;currentIdx=2;label=active.assignedName?`In ritardo - Fattorino: ${active.assignedName}${active.delayMinutes?` (+${active.delayMinutes} min)`:''}`:(active.delayMinutes?`In ritardo (+${active.delayMinutes} min)`:'In ritardo');}
     else if(st==='ready'){
       pct=78;
       currentIdx=3;
-      label=isPickup?'Pronto al ritiro in pizzeria':'Pronto • In attesa del fattorino';
+      label=isPickup?'Pronto al ritiro in pizzeria':(active.assignedName?`Pronto • Fattorino: ${active.assignedName}`:'Pronto • In attesa del fattorino');
     }
     else if(st==='picked'||st==='delivering'){
       pct=92;
@@ -2111,7 +2111,7 @@ if((finalStatus==='rifiutato'||finalStatus==='annullato')&&mr){if(finalStatus===
 let titolo='🍕 Antica Pizzeria Grasso',messaggio='',icona='/icon-clienti-192.png';
 const isDelivery=(x.type!=='pickup');
 if(finalStatus==='accettato'){
-  messaggio=t('notify_accepted');
+  messaggio=nextAssignedName?`✅ Ordine accettato da ${nextAssignedName}`:t('notify_accepted');
   showToast(messaggio);playNotificationSound();if(navigator.vibrate)navigator.vibrate(200);
 }
 else if(finalStatus==='delayed'){
@@ -2471,9 +2471,22 @@ function renderOrderTracker(s, mr, ot, delayMinutes, assignedName) {
   if (s === 'delayed' && delayMinutes) {
     badgeLabel = `In ritardo (${delayMinutes} min)`;
   }
-  if (typ !== 'pickup' && (s === 'picked' || s === 'delivering')) {
+  if (typ !== 'pickup' && assignedName && ['accettato', 'preparing', 'delayed', 'ready', 'picked', 'delivering'].includes(s)) {
+    const safeAssignedName = escapeHtml(assignedName);
+    if (s === 'accettato') {
+      badgeLabel = `Fattorino assegnato: ${safeAssignedName}`;
+    } else if (s === 'preparing') {
+      badgeLabel = `In preparazione • Fattorino: ${safeAssignedName}`;
+    } else if (s === 'delayed') {
+      badgeLabel = `In ritardo • Fattorino: ${safeAssignedName}`;
+    } else if (s === 'ready') {
+      badgeLabel = `Pronto • Fattorino: ${safeAssignedName}`;
+    } else {
+      badgeLabel = `🛵 In consegna con ${safeAssignedName}`;
+    }
+  } else if (typ !== 'pickup' && (s === 'picked' || s === 'delivering')) {
     badgeLabel = assignedName
-      ? `🛵 In consegna con ${assignedName}`
+      ? `🛵 In consegna con ${escapeHtml(assignedName)}`
       : '🛵 In consegna con il fattorino';
   }
 
