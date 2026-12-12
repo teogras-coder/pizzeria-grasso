@@ -1,7 +1,10 @@
-const CACHE_NAME = 'grasso-app-v14';
+const CACHE_NAME = 'grasso-app-v15';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
+  '/index.html',
+  '/admin.html',
+  '/fattorini.html',
   '/manifest.json',
   '/manifest-clienti.json',
   '/manifest-fattorini.json',
@@ -46,6 +49,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Gestione messaggi dalla pagina (SKIP_WAITING e notifiche di sistema)
 self.addEventListener('message', (event) => {
   const data = event.data;
   if (!data) return;
@@ -74,6 +78,7 @@ self.addEventListener('message', (event) => {
   );
 });
 
+// Notifiche Push in arrivo da Firebase Cloud Messaging (FCM) anche ad app chiusa
 self.addEventListener('push', (event) => {
   let payload = {};
   if (event.data) {
@@ -106,6 +111,7 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// Click sulla notifica: apre o porta in primo piano l'app
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
@@ -135,16 +141,13 @@ function isCacheableExternalImage(req, url) {
   return req.destination === 'image' || /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(url.pathname) || url.hostname.includes('firebasestorage.googleapis.com');
 }
 
+// HTML/navigazione: network-first
+// Asset statici locali e immagini esterne (Imgur/postimg/Firebase/Unsplash): cache-first
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-
-  // Non intercettare mai i file HTML su iOS per evitare pagina bianca al riavvio PWA
-  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
-    return;
-  }
 
   if (url.origin !== self.location.origin) {
     if (!isCacheableExternalImage(req, url)) return;
@@ -155,11 +158,34 @@ self.addEventListener('fetch', (event) => {
           if (cached) return cached;
           return fetch(req).then((res) => {
             if (res && (res.status === 200 || res.type === 'opaque')) {
-              return cache.put(req, res.clone()).then(() => res, () => res);
+              return cache.put(req, res.clone()).then(() => res, (error) => {
+                console.error('Impossibile salvare l’immagine nella cache:', error);
+                return res;
+              });
             }
             return res;
           });
         })
+      )
+    );
+    return;
+  }
+
+  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (!res || !res.ok) return res;
+        return caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
+          .then(() => res, (error) => {
+            console.error('Impossibile salvare la pagina nella cache offline:', error);
+            return res;
+          });
+      }).catch(() =>
+        caches.open(CACHE_NAME).then((cache) =>
+          cache.match(req, { ignoreSearch: true }).then((cached) =>
+            cached || (url.pathname === '/' ? cache.match('/index.html') : undefined)
+          )
+        ).then((cached) => cached || Response.error())
       )
     );
     return;
@@ -172,7 +198,10 @@ self.addEventListener('fetch', (event) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
         if (res && res.status === 200) {
-          return cache.put(req, res.clone()).then(() => res, () => res);
+          return cache.put(req, res.clone()).then(() => res, (error) => {
+            console.error('Impossibile salvare la risorsa nella cache:', error);
+            return res;
+          });
         }
         return res;
       });
