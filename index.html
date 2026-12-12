@@ -2258,8 +2258,6 @@ swReadyPromise=cleanupLegacyServiceWorkers().then(()=>navigator.serviceWorker.re
 registration=reg;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&registration)registration.update();});
 window.addEventListener('pageshow',()=>{if(registration)registration.update();});
-window.addEventListener('focus',()=>{if(registration)registration.update();});
-setInterval(()=>{if(document.visibilityState==='visible'&&registration)registration.update();},60*60*1000);
 registration.addEventListener('updatefound',()=>{
 const newSW=registration.installing;
 if(!newSW)return;
@@ -2267,12 +2265,6 @@ newSW.addEventListener('statechange',()=>{if(newSW.state==='installed'&&navigato
 });
 return navigator.serviceWorker.ready.then(()=>reg);
 }).catch(err=>null);
-let refreshing=false,hasReloaded=false;
-navigator.serviceWorker.addEventListener('controllerchange',()=>{
-if(refreshing)return;refreshing=true;
-const checkInactivity=setInterval(()=>{if(!hasReloaded&&Date.now()-lastActivity>5000){hasReloaded=true;clearInterval(checkInactivity);window.location.reload();}},1000);
-setTimeout(()=>{clearInterval(checkInactivity);if(!hasReloaded){hasReloaded=true;window.location.reload();}},30000);
-});
 }
 
 async function confirmAndSendOrder(){
