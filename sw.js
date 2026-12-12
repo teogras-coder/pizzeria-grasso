@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v12';
+const CACHE_NAME = 'grasso-app-v13';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
@@ -172,36 +172,40 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
-    let finishCacheWrite;
-    const cacheWriteFinished = new Promise((resolve) => {
-      finishCacheWrite = resolve;
-    });
-    const navigationController = new AbortController();
-    const navigationTimeout = setTimeout(() => navigationController.abort(), 8000);
-    const cachedNavigation = () => caches.open(CACHE_NAME).then((cache) =>
-      cache.match(req, { ignoreSearch: true }).then((cached) =>
-        cached || (url.pathname === '/' ? cache.match('/index.html') : undefined)
-      )
-    ).then((cached) => cached || Response.error());
-    event.waitUntil(cacheWriteFinished);
-
     event.respondWith(
-      fetch(req, { signal: navigationController.signal }).then((res) => {
-        if (!res || !res.ok) {
-          finishCacheWrite();
-          if (!res || res.status >= 500) return cachedNavigation();
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+        try {
+          const res = await fetch(req, { signal: controller.signal });
+          clearTimeout(timeoutId);
+
+          if (res && res.ok) {
+            const copy = res.clone();
+            event.waitUntil(cache.put(req, copy).catch(() => {}));
+            return res;
+          }
+
+          if (res && res.status >= 500) {
+            const cached = await cache.match(req, { ignoreSearch: true })
+              || (url.pathname === '/' ? await cache.match('/index.html') : null);
+            if (cached) return cached;
+          }
           return res;
+        } catch (err) {
+          clearTimeout(timeoutId);
+          const cached = await cache.match(req, { ignoreSearch: true })
+            || (url.pathname === '/' ? await cache.match('/index.html') : null);
+          if (cached) return cached;
+
+          return new Response(
+            '<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connessione assente</title><body style="font-family:sans-serif;text-align:center;padding:40px"><h3>Connessione assente o lenta</h3><p>Controlla la rete e tocca qui sotto per riprovare.</p><button onclick="location.reload()" style="padding:12px 20px;font-size:16px">Riprova</button></body></html>',
+            { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+          );
         }
-        caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
-          .catch((error) => {
-            console.error('Impossibile salvare la pagina nella cache offline:', error);
-          })
-          .finally(finishCacheWrite);
-        return res;
-      }).catch(() => {
-        finishCacheWrite();
-        return cachedNavigation();
-      }).finally(() => clearTimeout(navigationTimeout))
+      })()
     );
     return;
   }
