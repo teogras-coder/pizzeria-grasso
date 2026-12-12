@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v9';
+const CACHE_NAME = 'grasso-app-v10';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
@@ -173,7 +173,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
     event.respondWith(
-      fetch(req, { cache: 'no-store' }).then((res) => {
+      fetch(req).then((res) => {
         if (!res || !res.ok) return res;
         return caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
           .then(() => res, (error) => {
