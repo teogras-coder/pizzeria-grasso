@@ -1,10 +1,7 @@
-const CACHE_NAME = 'grasso-app-v13';
+const CACHE_NAME = 'grasso-app-v14';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
-  '/index.html',
-  '/admin.html',
-  '/fattorini.html',
   '/manifest.json',
   '/manifest-clienti.json',
   '/manifest-fattorini.json',
@@ -49,7 +46,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Gestione messaggi dalla pagina (SKIP_WAITING e notifiche di sistema)
 self.addEventListener('message', (event) => {
   const data = event.data;
   if (!data) return;
@@ -78,7 +74,6 @@ self.addEventListener('message', (event) => {
   );
 });
 
-// Notifiche Push in arrivo da Firebase Cloud Messaging (FCM) anche ad app chiusa
 self.addEventListener('push', (event) => {
   let payload = {};
   if (event.data) {
@@ -111,7 +106,6 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Click sulla notifica: apre o porta in primo piano l'app
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
@@ -141,13 +135,16 @@ function isCacheableExternalImage(req, url) {
   return req.destination === 'image' || /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(url.pathname) || url.hostname.includes('firebasestorage.googleapis.com');
 }
 
-// HTML/navigazione: network-first
-// Asset statici locali e immagini esterne (Imgur/postimg/Firebase/Unsplash): cache-first
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // Non intercettare mai i file HTML su iOS per evitare pagina bianca al riavvio PWA
+  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+    return;
+  }
 
   if (url.origin !== self.location.origin) {
     if (!isCacheableExternalImage(req, url)) return;
@@ -158,54 +155,12 @@ self.addEventListener('fetch', (event) => {
           if (cached) return cached;
           return fetch(req).then((res) => {
             if (res && (res.status === 200 || res.type === 'opaque')) {
-              return cache.put(req, res.clone()).then(() => res, (error) => {
-                console.error('Impossibile salvare l’immagine nella cache:', error);
-                return res;
-              });
+              return cache.put(req, res.clone()).then(() => res, () => res);
             }
             return res;
           });
         })
       )
-    );
-    return;
-  }
-
-  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
-    event.respondWith(
-      (async () => {
-        const cache = await caches.open(CACHE_NAME);
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-        try {
-          const res = await fetch(req, { signal: controller.signal });
-          clearTimeout(timeoutId);
-
-          if (res && res.ok) {
-            const copy = res.clone();
-            event.waitUntil(cache.put(req, copy).catch(() => {}));
-            return res;
-          }
-
-          if (res && res.status >= 500) {
-            const cached = await cache.match(req, { ignoreSearch: true })
-              || (url.pathname === '/' ? await cache.match('/index.html') : null);
-            if (cached) return cached;
-          }
-          return res;
-        } catch (err) {
-          clearTimeout(timeoutId);
-          const cached = await cache.match(req, { ignoreSearch: true })
-            || (url.pathname === '/' ? await cache.match('/index.html') : null);
-          if (cached) return cached;
-
-          return new Response(
-            '<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connessione assente</title><body style="font-family:sans-serif;text-align:center;padding:40px"><h3>Connessione assente o lenta</h3><p>Controlla la rete e tocca qui sotto per riprovare.</p><button onclick="location.reload()" style="padding:12px 20px;font-size:16px">Riprova</button></body></html>',
-            { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-          );
-        }
-      })()
     );
     return;
   }
@@ -217,10 +172,7 @@ self.addEventListener('fetch', (event) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
         if (res && res.status === 200) {
-          return cache.put(req, res.clone()).then(() => res, (error) => {
-            console.error('Impossibile salvare la risorsa nella cache:', error);
-            return res;
-          });
+          return cache.put(req, res.clone()).then(() => res, () => res);
         }
         return res;
       });
