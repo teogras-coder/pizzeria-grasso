@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v11';
+const CACHE_NAME = 'grasso-app-v12';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
@@ -176,12 +176,20 @@ self.addEventListener('fetch', (event) => {
     const cacheWriteFinished = new Promise((resolve) => {
       finishCacheWrite = resolve;
     });
+    const navigationController = new AbortController();
+    const navigationTimeout = setTimeout(() => navigationController.abort(), 8000);
+    const cachedNavigation = () => caches.open(CACHE_NAME).then((cache) =>
+      cache.match(req, { ignoreSearch: true }).then((cached) =>
+        cached || (url.pathname === '/' ? cache.match('/index.html') : undefined)
+      )
+    ).then((cached) => cached || Response.error());
     event.waitUntil(cacheWriteFinished);
 
     event.respondWith(
-      fetch(req).then((res) => {
+      fetch(req, { signal: navigationController.signal }).then((res) => {
         if (!res || !res.ok) {
           finishCacheWrite();
+          if (!res || res.status >= 500) return cachedNavigation();
           return res;
         }
         caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
@@ -192,12 +200,8 @@ self.addEventListener('fetch', (event) => {
         return res;
       }).catch(() => {
         finishCacheWrite();
-        return caches.open(CACHE_NAME).then((cache) =>
-          cache.match(req, { ignoreSearch: true }).then((cached) =>
-            cached || (url.pathname === '/' ? cache.match('/index.html') : undefined)
-          )
-        ).then((cached) => cached || Response.error());
-      })
+        return cachedNavigation();
+      }).finally(() => clearTimeout(navigationTimeout))
     );
     return;
   }
