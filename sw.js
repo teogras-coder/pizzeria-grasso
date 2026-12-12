@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v10';
+const CACHE_NAME = 'grasso-app-v11';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
@@ -172,21 +172,32 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+    let finishCacheWrite;
+    const cacheWriteFinished = new Promise((resolve) => {
+      finishCacheWrite = resolve;
+    });
+    event.waitUntil(cacheWriteFinished);
+
     event.respondWith(
       fetch(req).then((res) => {
-        if (!res || !res.ok) return res;
-        return caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
-          .then(() => res, (error) => {
+        if (!res || !res.ok) {
+          finishCacheWrite();
+          return res;
+        }
+        caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
+          .catch((error) => {
             console.error('Impossibile salvare la pagina nella cache offline:', error);
-            return res;
-          });
-      }).catch(() =>
-        caches.open(CACHE_NAME).then((cache) =>
+          })
+          .finally(finishCacheWrite);
+        return res;
+      }).catch(() => {
+        finishCacheWrite();
+        return caches.open(CACHE_NAME).then((cache) =>
           cache.match(req, { ignoreSearch: true }).then((cached) =>
             cached || (url.pathname === '/' ? cache.match('/index.html') : undefined)
           )
-        ).then((cached) => cached || Response.error())
-      )
+        ).then((cached) => cached || Response.error());
+      })
     );
     return;
   }
