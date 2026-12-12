@@ -173,7 +173,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
     event.respondWith(
-      fetch(req).then((res) => {
+      fetch(req, { cache: 'no-store' }).then((res) => {
         if (!res || !res.ok) return res;
         return caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
           .then(() => res, (error) => {
