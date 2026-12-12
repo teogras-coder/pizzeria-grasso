@@ -9,7 +9,7 @@
 <title>Antica Pizzeria Grasso</title>
 <meta name="apple-mobile-web-app-title" content="Antica Pizzeria Grasso">
 <meta name="application-name" content="Antica Pizzeria Grasso">
-<link rel="manifest" href="manifest-clienti.json?v=30">
+<link rel="manifest" href="manifest-clienti.json?v=29">
 <link rel="icon" type="image/png" href="icon-clienti-192.png">
 <link rel="apple-touch-icon" href="icon-clienti-192.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2257,7 +2257,6 @@ await r.unregister().catch(()=>{});
 swReadyPromise=cleanupLegacyServiceWorkers().then(()=>navigator.serviceWorker.register('/sw.js')).then(reg=>{
 registration=reg;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&registration)registration.update();});
-window.addEventListener('pageshow',()=>{if(registration)registration.update();});
 registration.addEventListener('updatefound',()=>{
 const newSW=registration.installing;
 if(!newSW)return;
