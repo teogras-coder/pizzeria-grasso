@@ -2022,7 +2022,9 @@ function updateLiveTopOverlay(){
     else if(st==='picked'||st==='delivering'){
       pct=92;
       currentIdx=4;
-      label='🛵 In consegna con il fattorino';
+      label=active.assignedName
+        ? `🛵 In consegna con ${active.assignedName}`
+        : '🛵 In consegna con il fattorino';
     }
 
     if(labelEl)labelEl.textContent=label;
@@ -2068,7 +2070,7 @@ activeOrders.forEach(o=>{
   const fn=snap=>{
     snap.forEach(child=>{
       const d=child.val();
-      if(d)updateLocalOrderStatus(o.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes);
+      if(d)updateLocalOrderStatus(o.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes,d.assignedName);
     });
   };
   ref.on('value',fn);
@@ -2087,12 +2089,12 @@ async function pollOrderStatuses(orders){
 for(const o of orders){
 try{
 const snap=await db.ref('ordini').orderByChild('orderId').equalTo(o.orderId).once('value');
-snap.forEach(child=>{const d=child.val();if(d)updateLocalOrderStatus(o.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes);});
+snap.forEach(child=>{const d=child.val();if(d)updateLocalOrderStatus(o.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes,d.assignedName);});
 }catch(e){}
 }
 }
 
-function updateLocalOrderStatus(oid,ns,mr,delayMinutes){
+function updateLocalOrderStatus(oid,ns,mr,delayMinutes,assignedName){
 try{
 let o=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');
 let ch=false;
@@ -2100,7 +2102,9 @@ o=o.map(x=>{
 if(x.orderId===oid){
 const prevDelay=x.delayMinutes;const nextDelay=delayMinutes??prevDelay;
 let finalStatus=ns;if(x.type==='pickup'&&(ns==='picked'||ns==='delivered'))finalStatus='delivered';
-const changed=x.status!==finalStatus||(finalStatus==='delayed'&&prevDelay!==nextDelay);
+const nextAssignedName=assignedName??x.assignedName;
+const changed=x.status!==finalStatus||(finalStatus==='delayed'&&prevDelay!==nextDelay)||x.assignedName!==nextAssignedName;
+x.assignedName=nextAssignedName||undefined;
 if(changed){
 ch=true;x.status=finalStatus;x.delayMinutes=nextDelay;
 if((finalStatus==='rifiutato'||finalStatus==='annullato')&&mr){if(finalStatus==='rifiutato')x.motivoRifiuto=mr;else x.motivoAnnullamento=mr;}
@@ -2438,7 +2442,7 @@ function getOrderProgress(s, typ) {
   }
 }
 
-function renderOrderTracker(s, mr, ot, delayMinutes) {
+function renderOrderTracker(s, mr, ot, delayMinutes, assignedName) {
   const typ = ot || 'delivery';
   const pr = getOrderProgress(s, typ);
 
@@ -2466,6 +2470,11 @@ function renderOrderTracker(s, mr, ot, delayMinutes) {
   let badgeLabel = pr.label;
   if (s === 'delayed' && delayMinutes) {
     badgeLabel = `In ritardo (${delayMinutes} min)`;
+  }
+  if (typ !== 'pickup' && (s === 'picked' || s === 'delivering')) {
+    badgeLabel = assignedName
+      ? `🛵 In consegna con ${assignedName}`
+      : '🛵 In consegna con il fattorino';
   }
 
   const liveDot = isOrderActive(s, typ) ? `<span class="order-live-indicator">LIVE</span>` : '';
@@ -2513,7 +2522,7 @@ l.innerHTML=o.map(x=>{
 const ds=new Date(x.date).toLocaleDateString('it-IT',{day:'2-digit',month:'short'});const s=x.status||'new';const ot=x.type||'delivery';const tl=ot==='pickup'?'📦 Ritiro':'🛵 Consegna';
 const bc=s==='rifiutato'?'#ef4444':s==='annullato'?'#f87171':s==='preorder'?'var(--gold)':'var(--gold-dark)';
 const preOrderBadge=x.isPreOrder?`<span style="color:var(--gold);font-size:0.65rem;font-weight:700;background:rgba(212,168,75,0.2);padding:2px 8px;border-radius:10px;margin-left:5px;">📅 PRE-ORDINE</span>`:'';
-const tr=renderOrderTracker(s,x.motivoRifiuto||x.motivoAnnullamento,ot,x.delayMinutes);
+const tr=renderOrderTracker(s,x.motivoRifiuto||x.motivoAnnullamento,ot,x.delayMinutes,x.assignedName);
 const puoAnnullare=puoAnnullareOrdine(x);
 const annullamentoInfo=!puoAnnullare&&s!=='annullato'&&s!=='rifiutato'&&s!=='delivered'?`<span style="color:#f59e0b;font-size:0.8rem;font-weight:600;">🚫 Non più annullabile</span>`:'';
 const isCompleted=(s==='delivered');
