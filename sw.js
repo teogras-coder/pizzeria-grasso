@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v15';
+const CACHE_NAME = 'grasso-app-v16';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
@@ -172,20 +172,42 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+    let finishNavigationUpdate;
+    const navigationUpdateFinished = new Promise((resolve) => {
+      finishNavigationUpdate = resolve;
+    });
+    const navigationController = new AbortController();
+    const navigationTimeout = setTimeout(() => navigationController.abort(), 8000);
+    event.waitUntil(navigationUpdateFinished);
+
+    const networkResponse = fetch(req, { signal: navigationController.signal }).then((res) => {
+      if (!res || !res.ok) {
+        finishNavigationUpdate();
+        return res;
+      }
+      caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
+        .catch((error) => {
+          console.error('Impossibile aggiornare la pagina nella cache offline:', error);
+        })
+        .finally(finishNavigationUpdate);
+      return res;
+    }).catch(() => {
+      finishNavigationUpdate();
+      return null;
+    }).finally(() => clearTimeout(navigationTimeout));
+
+    const cachedNavigation = caches.open(CACHE_NAME).then((cache) =>
+      cache.match(req, { ignoreSearch: true }).then((cached) =>
+        cached || (url.pathname === '/' ? cache.match('/index.html') : undefined)
+      )
+    ).catch((error) => {
+      console.error('Impossibile leggere la pagina dalla cache offline:', error);
+      return undefined;
+    });
+
     event.respondWith(
-      fetch(req).then((res) => {
-        if (!res || !res.ok) return res;
-        return caches.open(CACHE_NAME).then((cache) => cache.put(req, res.clone()))
-          .then(() => res, (error) => {
-            console.error('Impossibile salvare la pagina nella cache offline:', error);
-            return res;
-          });
-      }).catch(() =>
-        caches.open(CACHE_NAME).then((cache) =>
-          cache.match(req, { ignoreSearch: true }).then((cached) =>
-            cached || (url.pathname === '/' ? cache.match('/index.html') : undefined)
-          )
-        ).then((cached) => cached || Response.error())
+      cachedNavigation.then((cached) =>
+        cached || networkResponse.then((res) => res || Response.error())
       )
     );
     return;
