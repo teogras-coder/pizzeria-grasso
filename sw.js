@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v16';
+const CACHE_NAME = 'grasso-app-v17';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
@@ -94,7 +94,8 @@ self.addEventListener('push', (event) => {
   const title = notif.title || data.title || '🍕 Antica Pizzeria Grasso';
   const body = notif.body || data.body || '';
   const targetUrl = data.url || (payload.fcmOptions && payload.fcmOptions.link) || '/';
-  const icon = notif.icon || data.icon || '/icon-clienti-192.png';
+  const isAdminPush = data.role === 'admin' || data.type === 'admin_order' || String(targetUrl).includes('/admin.html');
+  const icon = notif.icon || data.icon || (isAdminPush ? '/icon-admin-192.png' : '/icon-clienti-192.png');
   const badge = notif.badge || data.badge || icon;
   const tag = notif.tag || data.tag || ('grasso-push-' + Date.now());
 
@@ -105,7 +106,8 @@ self.addEventListener('push', (event) => {
       badge,
       tag,
       renotify: true,
-      vibrate: [250, 100, 250],
+      requireInteraction: isAdminPush,
+      vibrate: isAdminPush ? [300, 150, 300, 150, 300] : [250, 100, 250],
       data: { url: targetUrl }
     })
   );

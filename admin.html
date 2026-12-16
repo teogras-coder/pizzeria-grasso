@@ -17,6 +17,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
 <style>
 :root { --gold: #d4a84b; --gold-light: #f0d78c; --gold-dark: #b8860b; --dark: #1a1209; --brown: #2d1f12; --brown-light: #4a3728; --card: #2a1e13; --card-light: #3d2b1a; --cream: #f5e6c8; --shadow: #0a0704; }
@@ -617,8 +618,10 @@ oninput="renderMenu()">
 <div class="card" style="border: 2px solid var(--gold);">
 <div class="card-title"><i class="fas fa-bell"></i> Notifiche di Sistema</div>
 <p style="color:#8a7a5a; font-size:0.9rem; margin-bottom:15px;">
-Le notifiche di sistema appaiono nella <strong style="color:var(--gold);">tendina del telefono</strong> (anche a schermo bloccato).<br>
-Stato attuale: <strong id="notifStatus" style="color:var(--gold);">--</strong>
+Attiva le notifiche su <strong style="color:var(--gold);">questo telefono</strong> per ricevere i nuovi ordini anche a gestionale chiuso e schermo bloccato.<br>
+Su iPhone apri il gestionale dall'icona salvata sulla schermata Home, non da Safari.<br>
+Stato attuale: <strong id="notifStatus" style="color:var(--gold);">--</strong><br>
+Registrazione telefono: <strong id="adminPushStatus" style="color:var(--gold);">--</strong>
 </p>
 <button class="btn-primary" onclick="requestNotifPermission()" style="width:100%;">
 <i class="fas fa-bell"></i> Attiva / Verifica Notifiche
@@ -778,6 +781,11 @@ let accordionState = { consegnati: false, annullati: false, rifiutati: false };
 let wakeLock = null;
 let notifPermission = 'default';
 let swRegistration = null;
+let adminMessaging = null;
+let adminForegroundBound = false;
+let adminPushRegistered = localStorage.getItem('admin_push_registered') === 'true';
+const recentAdminAlertTags = new Map();
+const FCM_VAPID_KEY = "BH5o0UEFcIOyse-Rnhscl4kR9chvlcp7nP9EAn9UEpjYoEEd_ruwhxWkE570LrBVBcidHmmzdMVg8gllk3qP1fY";
 
 function openExternalUrl(url) {
   const a = document.createElement('a');
@@ -869,6 +877,61 @@ function sanitizeKey(key) { return key.toLowerCase().replace(/[^a-z0-9_]/g, '');
 
 function initNotificationSound() { try { notificationSound = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
 
+function isIosDevice() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+function isStandaloneApp() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+function adminPushSupportMessage() {
+  if (isIosDevice() && !isStandaloneApp()) return 'Su iPhone salva il gestionale sulla schermata Home e aprilo da quell\'icona, poi riprova.';
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return 'Notifiche non supportate su questo browser.';
+  if (!firebase.messaging || (typeof firebase.messaging.isSupported === 'function' && !firebase.messaging.isSupported())) return 'Notifiche push non supportate su questo dispositivo.';
+  return '';
+}
+
+async function syncAdminPushToken() {
+  const supportMessage = adminPushSupportMessage();
+  if (supportMessage) return { ok: false, message: supportMessage };
+  if (Notification.permission !== 'granted') return { ok: false, message: 'Permesso notifiche non concesso.' };
+  try {
+    if (!swRegistration) swRegistration = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    if (!adminMessaging) adminMessaging = firebase.messaging();
+    if (!adminForegroundBound) { adminForegroundBound = true; adminMessaging.onMessage(payload => {
+      const data = payload && payload.data ? payload.data : {};
+      const notif = payload && payload.notification ? payload.notification : {};
+      if (data.role !== 'admin' && data.type !== 'admin_order') return;
+      playAdminNotification(notif.title || data.title || '🆕 Nuovo ordine', notif.body || data.body || '', data.tag || ('admin-order-' + (data.orderId || Date.now())));
+    }); }
+    let token = null;
+    try {
+      token = await adminMessaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: swRegistration });
+    } catch (tokenError) {
+      const existingSub = swRegistration.pushManager ? await swRegistration.pushManager.getSubscription().catch(() => null) : null;
+      if (!existingSub) throw tokenError;
+      await existingSub.unsubscribe().catch(() => {});
+      token = await adminMessaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: swRegistration });
+    }
+    if (!token) return { ok: false, message: 'Telefono non registrato: riprova tra poco.' };
+    const user = await ensureAuth();
+    if (!user || !user.uid) return { ok: false, message: 'Accesso Firebase non pronto: riprova.' };
+    await db.ref('adminPushTokens/' + user.uid).set({
+      token: token,
+      updatedAt: Date.now(),
+      platform: isIosDevice() ? 'ios' : (/Android/i.test(navigator.userAgent || '') ? 'android' : 'web'),
+      standalone: isStandaloneApp()
+    });
+    adminPushRegistered = true;
+    localStorage.setItem('admin_push_registered', 'true');
+    updateNotifStatus();
+    return { ok: true };
+  } catch (e) {
+    console.warn('⚠️ Registrazione push gestionale non riuscita:', e);
+    return { ok: false, message: 'Registrazione non riuscita. Controlla connessione e permesso notifiche, poi riprova.' };
+  }
+}
+
 async function initSystemNotifications() {
   if ('serviceWorker' in navigator) {
     try {
@@ -876,11 +939,10 @@ async function initSystemNotifications() {
       console.log('✅ SW registrato');
     } catch(e) { console.warn('⚠️ SW registration failed:', e); }
   }
-  if (!('Notification' in window)) { console.warn('⚠️ Notifiche non supportate'); return; }
+  if (!('Notification' in window)) { console.warn('⚠️ Notifiche non supportate'); updateNotifStatus(); return; }
   notifPermission = Notification.permission;
-  if (notifPermission === 'default') {
-    try { notifPermission = await Notification.requestPermission(); } catch(e) {}
-  }
+  if (notifPermission === 'granted') await syncAdminPushToken();
+  updateNotifStatus();
   console.log('🔔 Permesso notifiche:', notifPermission);
 }
 
@@ -893,7 +955,7 @@ async function sendSystemNotification(title, body, tag, url) {
         title: title,
         body: body,
         tag: tag || 'grasso-' + Date.now(),
-        url: url || '/',
+        url: url || '/admin.html',
         icon: '/icon-admin-192.png',
         badge: '/icon-admin-192.png'
       });
@@ -916,28 +978,53 @@ function vibrate(pattern) {
 }
 
 async function requestNotifPermission() {
-  if (!('Notification' in window)) { showToast('❌ Notifiche non supportate'); return; }
+  const supportMessage = adminPushSupportMessage();
+  if (supportMessage) { showToast('⚠️ ' + supportMessage); updateNotifStatus(); return; }
   const perm = await Notification.requestPermission();
   notifPermission = perm;
   updateNotifStatus();
-  if (perm === 'granted') {
-    showToast('✅ Notifiche attivate!');
-    sendSystemNotification('🍕 Test notifica', 'Se vedi questo messaggio, funziona!', 'test-' + Date.now());
+  if (perm !== 'granted') {
+    showToast('❌ Notifiche negate: attivalo nelle impostazioni del telefono');
+    return;
+  }
+  const result = await syncAdminPushToken();
+  updateNotifStatus();
+  if (result.ok) {
+    showToast('✅ Telefono registrato per i nuovi ordini');
+    sendSystemNotification('🍕 Notifiche gestionale attive', 'Questo telefono è registrato per i nuovi ordini.', 'test-' + Date.now(), '/admin.html');
   } else {
-    showToast('❌ Notifiche negate');
+    showToast('⚠️ ' + result.message);
   }
 }
 
 function updateNotifStatus() {
   const el = document.getElementById('notifStatus');
-  if (!el) return;
-  if (!('Notification' in window)) { el.textContent = 'Non supportate'; return; }
-  const p = Notification.permission;
-  el.textContent = p === 'granted' ? '✅ Attive' : (p === 'denied' ? '❌ Negate' : '⚠️ Non richieste');
-  el.style.color = p === 'granted' ? '#4ade80' : (p === 'denied' ? '#f87171' : '#fbbf24');
+  const pushEl = document.getElementById('adminPushStatus');
+  const supportMessage = adminPushSupportMessage();
+  if (el) {
+    if (supportMessage) {
+      el.textContent = isIosDevice() && !isStandaloneApp() ? '⚠️ Apri da icona Home' : 'Non supportate';
+      el.style.color = '#fbbf24';
+    } else {
+      const p = Notification.permission;
+      el.textContent = p === 'granted' ? '✅ Attive' : (p === 'denied' ? '❌ Negate' : '⚠️ Da attivare');
+      el.style.color = p === 'granted' ? '#4ade80' : (p === 'denied' ? '#f87171' : '#fbbf24');
+    }
+  }
+  if (pushEl) {
+    pushEl.textContent = adminPushRegistered && !supportMessage ? '✅ Registrato' : '⚠️ Non registrato';
+    pushEl.style.color = adminPushRegistered && !supportMessage ? '#4ade80' : '#fbbf24';
+  }
 }
 
 function playAdminNotification(title, body, tag) {
+  const alertTag = tag || ('grasso-' + Date.now());
+  const now = Date.now();
+  if (recentAdminAlertTags.has(alertTag) && now - recentAdminAlertTags.get(alertTag) < 30000) return;
+  recentAdminAlertTags.set(alertTag, now);
+  if (recentAdminAlertTags.size > 100) {
+    for (const [key, ts] of recentAdminAlertTags) if (now - ts >= 30000) recentAdminAlertTags.delete(key);
+  }
   if (notificationSound) {
     try {
       const osc = notificationSound.createOscillator(); const gain = notificationSound.createGain();
@@ -951,7 +1038,7 @@ function playAdminNotification(title, body, tag) {
     } catch(e) {}
   }
   vibrate([300, 150, 300, 150, 300]);
-  if (title) sendSystemNotification(title, body || '', tag || 'grasso-' + Date.now());
+  if (title) sendSystemNotification(title, body || '', alertTag, '/admin.html');
 }
 
 function avvisaWhatsApp(orderId, statoForzato) {
@@ -1024,6 +1111,12 @@ document.getElementById('pinInput').addEventListener('keypress', e => { if (e.ke
 
 async function logout() {
 if (!await showConfirm('Uscire dal gestionale?', 'Dovrai reinserire il PIN per accedere.')) return;
+try {
+  const user = firebase.auth().currentUser;
+  if (user && user.uid) await db.ref('adminPushTokens/' + user.uid).remove();
+} catch(e) {}
+adminPushRegistered = false;
+localStorage.removeItem('admin_push_registered');
 localStorage.removeItem('admin_logged_in');
 document.getElementById('mainApp').style.display = 'none';
 document.getElementById('loginScreen').style.display = 'flex';
@@ -1510,8 +1603,16 @@ added.forEach(o => {
   }
 });
 }
-changed.forEach(({ new: o }) => {
+changed.forEach(({ old, new: o }) => {
   const msgs = { 'accettato': '✅ ACCETTATO!', 'preparing': '🍕 In preparazione', 'delayed': `⏰ In ritardo (${o.delayMinutes||10}m)`, 'ready': '✅ Pronto!', 'picked': '📦 Ritirati', 'delivering': '🛵 In consegna', 'delivered': '🎉 Consegnato!', 'annullato': '🗑️ ANNULLATO', 'rifiutato': '❌ RIFIUTATO' };
+  if (!isFirstLoad && old && old.status === 'preorder' && o.status === 'new') {
+    playAdminNotification(
+      `🆕 Nuovo ordine ${o.orderId || o.id}`,
+      `${o.customerName || 'Cliente'} - €${parseFloat(o.finalTotal || 0).toFixed(2)} - ${o.type === 'delivery' ? 'Consegna' : 'Ritiro'}`,
+      'order-' + o.id
+    );
+    showToast(`🆕 Pre-ordine ${o.orderId || o.id} trasformato in ordine`);
+  }
   if (msgs[o.status]) {
     showToast(`${msgs[o.status]} (${o.orderId||o.id})`);
     if (!isFirstLoad && (o.status === 'annullato' || o.status === 'rifiutato')) {
