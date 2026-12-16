@@ -183,6 +183,7 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 .orders-accordion.open .accordion-arrow { transform: rotate(180deg); }
 .orders-accordion-body { max-height: 0; overflow: hidden; transition: max-height 0.5s cubic-bezier(0.4, 0, 0.2, 1); padding: 0 16px; }
 .orders-accordion.open .orders-accordion-body { max-height: 800px; padding: 0 16px 16px; overflow-y: auto; }
+.orders-accordion.consegnati .orders-accordion-header { border-left: 4px solid #4ade80; }
 .orders-accordion.annullati .orders-accordion-header { border-left: 4px solid #f87171; }
 .orders-accordion.rifiutati .orders-accordion-header { border-left: 4px solid #ef4444; }
 .orders-accordion-body .orders-grid { margin-top: 10px; }
@@ -773,7 +774,7 @@ let notificationSound = null;
 let tempPromoProducts = [];
 let isFirstLoad = true;
 let settingsLoaded = false;
-let accordionState = { annullati: false, rifiutati: false };
+let accordionState = { consegnati: false, annullati: false, rifiutati: false };
 let wakeLock = null;
 let notifPermission = 'default';
 let swRegistration = null;
@@ -1357,11 +1358,16 @@ if (gruppi.preorder.length > 0) {
 html += `<div class="orders-group-title preorder">📅 PRE-ORDINI (${gruppi.preorder.length})</div><div class="orders-grid">${renderOrderCards(gruppi.preorder, 'preorder')}</div>`;
 }
 
-['new', 'accettato', 'preparing', 'delayed', 'ready', 'picked', 'delivering', 'delivered'].forEach(stato => {
+['new', 'accettato', 'preparing', 'delayed', 'ready', 'picked', 'delivering'].forEach(stato => {
 if (!gruppi[stato].length) return;
 html += `<div class="orders-group-title ${stato}">${titoli[stato]} (${gruppi[stato].length})</div><div class="orders-grid">${renderOrderCards(gruppi[stato])}</div>`;
 });
 
+if (gruppi.delivered.length > 0) {
+html += `<div class="orders-accordion consegnati ${accordionState.consegnati ? 'open' : ''}">
+<div class="orders-accordion-header" onclick="toggleAccordion('consegnati')"><div class="accordion-left"><span class="icon">🎉</span><span>ORDINI CONSEGNATI</span><span class="count">${gruppi.delivered.length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
+<div class="orders-accordion-body"><div class="orders-grid">${renderOrderCards(gruppi.delivered)}</div></div></div>`;
+}
 if (gruppi.annullati.length > 0) {
 html += `<div class="orders-accordion annullati ${accordionState.annullati ? 'open' : ''}">
 <div class="orders-accordion-header" onclick="toggleAccordion('annullati')"><div class="accordion-left"><span class="icon">🗑️</span><span>ORDINI ANNULLATI DAL CLIENTE</span><span class="count">${gruppi.annullati.length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
