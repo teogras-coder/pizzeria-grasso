@@ -1721,7 +1721,7 @@ if(!authListenersStarted){
   authListenersStarted=true;
   if(!hasCache){forceUpdateFromServer().then(()=>startVersionListener());}else{startVersionListener();}
   startFirebaseListeners();
-}else if(prevUid!==u.uid){
+}else{
   /* UID cambiato (es. ospite -> registrato): push sul nuovo uid e live solo sui propri ordini */
   startOrderStatusTracking();controllaRifiutiCliente();
 }
@@ -2409,7 +2409,7 @@ function isValidFirebaseKey(k){return typeof k==='string'&&/^[A-Za-z0-9_-]{1,64}
 function getLocalOrders(){try{const o=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');return Array.isArray(o)?o:[];}catch(e){return[];}}
 function applyRemoteOrderStatus(localOrder,d){
   if(!localOrder||!d||d.orderId!==localOrder.orderId||!d.status)return;
-  if(d.ownerUid&&currentUser&&d.ownerUid!==currentUser.uid)return;
+  if(d.ownerUid&&localOrder.ownerUid&&d.ownerUid!==localOrder.ownerUid)return;
   updateLocalOrderStatus(localOrder.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes,d.assignedName,d.delayNote,d.items,d.finalTotal,d.deliveryFee);
 }
 function startOrderStatusTracking(){
@@ -3079,15 +3079,15 @@ l.innerHTML=limited.map(r=>{const starsCount=Math.min(5,Math.max(0,parseInt(r.st
 
 function controllaRifiutiCliente(){
 try{
-const recent=getLocalOrders().filter(u=>u.orderId&&isValidFirebaseKey(u.firebaseKey)&&(Date.now()-u.date<=24*3600*1000));
+const recent=getLocalOrders().filter(u=>u.orderId&&isValidFirebaseKey(u.firebaseKey)&&isOrderActive(u.status,u.type));
 recent.forEach(u=>{
  db.ref('ordini/'+u.firebaseKey).once('value').then(snap=>{
   const d=snap.val();
   if(!d||d.orderId!==u.orderId)return;
-  if(d.ownerUid&&currentUser&&d.ownerUid!==currentUser.uid)return;
+  if(d.ownerUid&&u.ownerUid&&d.ownerUid!==u.ownerUid)return;
   applyRemoteOrderStatus(u,d);
-  if(d.status==='rifiutato'||d.status==='annullato'){
-   mostraModalChiusura(d.status,d.motivoRifiuto||d.motivoAnnullamento,u.orderId);
+  if(['rifiutato','annullato','delivered'].includes(d.status)){
+   if(d.status!=='delivered')mostraModalChiusura(d.status,d.motivoRifiuto||d.motivoAnnullamento,u.orderId);
    renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();
   }
  }).catch(e=>{});
