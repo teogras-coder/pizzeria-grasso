@@ -1761,9 +1761,9 @@ if (st === 'new') ah = `<button class="btn-accept" onclick="accettaOrdine('${esc
 else if (st === 'accettato') ah = `<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button>${btnRistampa}${btnWhatsApp}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
 else if (st === 'preparing') ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
 else if (st === 'delayed') { if (o.delayNote) motivoMessage = `<div class="order-reject-message" style="border-left-color:#f59e0b;"><strong>⏰ Nota ritardo:</strong> ${escapeAttr(o.delayNote)}</div>`; ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`; }
-else if (st === 'ready') ah = o.type === 'pickup' ? `<button class="btn-ready" style="background:#8b5cf6;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivered','${escapeAttr(o.type)}')">Ritirato</button>${btnRistampa}${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>` : `<span style="color:#a08b6d;font-size:0.8rem;">In attesa fattorino...</span>${btnRistampa}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
-else if (st === 'picked') ah = `${btnRistampa}<span style="color:#8b5cf6;font-size:0.8rem;">Fattorino ha ritirato</span>`;
-else if (st === 'delivering') ah = `${btnRistampa}${btnWhatsApp}<span style="color:#ec4899;font-size:0.8rem;">Fattorino in viaggio</span>`;
+else if (st === 'ready') ah = o.type === 'pickup' ? `<button class="btn-ready" style="background:#8b5cf6;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivered','${escapeAttr(o.type)}')">Ritirato</button>${btnRistampa}${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>` : `<button class="btn-ready" style="background:#8b5cf6;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','picked','${escapeAttr(o.type)}')">📦 Ritirato dal fattorino</button>${btnRistampa}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'picked') ah = `<button class="btn-ready" style="background:#ec4899;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivering','${escapeAttr(o.type)}')">🛵 In consegna</button>${btnRistampa}<span style="color:#8b5cf6;font-size:0.8rem;">Fattorino ha ritirato</span>`;
+else if (st === 'delivering') ah = `<button class="btn-ready" style="background:#22c55e;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivered','${escapeAttr(o.type)}')">🎉 Consegnato</button>${btnRistampa}${btnWhatsApp}<span style="color:#ec4899;font-size:0.8rem;">Fattorino in viaggio</span>`;
 else ah = `${btnRistampa}<span style="color:#4ade80;font-size:0.8rem;">Completato</span><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
 }
 
@@ -1781,7 +1781,7 @@ ${deliveryFeeDisplay}
 function toggleAccordion(tipo) { accordionState[tipo] = !accordionState[tipo]; renderOrders(ordersCache); }
 async function updateOrderStatus(id, st, orderType) {
   if (!requireAdmin()) return;
-  if (st === 'delivered' && orderType !== 'pickup') { showToast('Solo il fattorino può confermare la consegna!'); return; }
+  // Tasti di emergenza gestionale: Matteo può avanzare ritirato/in consegna/consegnato se il fattorino ha un problema.
   try {
     const snap = await db.ref('ordini/' + id).once('value');
     const order = snap.val();
@@ -1789,6 +1789,9 @@ async function updateOrderStatus(id, st, orderType) {
     const updates = {};
     updates['ordini/' + id + '/status'] = st;
     updates['ordini/' + id + '/statusUpdatedAt'] = Date.now();
+    if (st === 'picked') updates['ordini/' + id + '/pickedAt'] = Date.now();
+    if (st === 'delivering') updates['ordini/' + id + '/deliveringAt'] = Date.now();
+    if (st === 'delivered') updates['ordini/' + id + '/deliveredAt'] = Date.now();
     let legacyWarning = false;
     if (st === 'ready') {
       const readyAt = Date.now();
