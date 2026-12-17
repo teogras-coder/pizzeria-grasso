@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v20';
+const CACHE_NAME = 'grasso-app-v21';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [

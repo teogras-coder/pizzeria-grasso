@@ -2401,15 +2401,28 @@ function stopOrderStatusTracking(){
 }
 function isOrderActive(status,type){
   if(!status)return true;
-  if(['delivered','rifiutato','annullato'].includes(status))return false;
+  if(['delivered','rifiutato','annullato','chiuso'].includes(status))return false;
   if(type==='pickup'&&status==='picked')return false;
   return true;
 }
 function isValidFirebaseKey(k){return typeof k==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(k);}
 function getLocalOrders(){try{const o=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');return Array.isArray(o)?o:[];}catch(e){return[];}}
+function markLocalOrderClosed(localOrder,reason){
+  if(!localOrder||!localOrder.orderId)return;
+  const orders=getLocalOrders();let changed=false;
+  orders.forEach(x=>{if(x.orderId===localOrder.orderId&&isOrderActive(x.status,x.type)){x.status='chiuso';x.closedReason=reason||'Ordine non più attivo.';x.liveClosedAt=Date.now();changed=true;}});
+  if(!changed)return;
+  localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(orders));
+  renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();
+  mostraModalChiusura('chiuso',reason||'Ordine non più attivo.',localOrder.orderId);
+  startOrderStatusTracking();
+}
+function isPermissionDenied(e){return !!e&&String(e.code||e.message||e).toLowerCase().includes('permission');}
 function applyRemoteOrderStatus(localOrder,d){
-  if(!localOrder||!d||d.orderId!==localOrder.orderId||!d.status)return;
-  if(d.ownerUid&&localOrder.ownerUid&&d.ownerUid!==localOrder.ownerUid)return;
+  if(!localOrder)return;
+  if(!d){markLocalOrderClosed(localOrder,'Questo ordine non è più presente in pizzeria.');return;}
+  if(d.orderId!==localOrder.orderId||!d.status){markLocalOrderClosed(localOrder,'Questo ordine non è più attivo.');return;}
+  if(d.ownerUid&&localOrder.ownerUid&&d.ownerUid!==localOrder.ownerUid){markLocalOrderClosed(localOrder,'Questo ordine non è più attivo su questo telefono.');return;}
   updateLocalOrderStatus(localOrder.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes,d.assignedName,d.delayNote,d.items,d.finalTotal,d.deliveryFee);
 }
 function startOrderStatusTracking(){
@@ -2422,12 +2435,13 @@ if(!activeOrders.length){updateNavLiveDot(false);return;}
    Gli ordini legacy senza chiave restano visibili in locale ma senza live:
    con le regole finali una query su ordini verrebbe comunque rifiutata. */
 const trackableOrders=activeOrders.filter(o=>isValidFirebaseKey(o.firebaseKey));
-if(!trackableOrders.length){updateNavLiveDot(true);return;}
+activeOrders.filter(o=>!isValidFirebaseKey(o.firebaseKey)).forEach(o=>markLocalOrderClosed(o,'Questo ordine non è più attivo.'));
+if(!trackableOrders.length){updateNavLiveDot(false);updateLiveTopOverlay();return;}
 
 trackableOrders.forEach(o=>{
   const ref=db.ref('ordini/'+o.firebaseKey);
   const fn=snap=>{applyRemoteOrderStatus(o,snap.val());};
-  ref.on('value',fn,err=>{console.warn('Live ordine non disponibile:',(err&&err.code)||err);});
+  ref.on('value',fn,err=>{console.warn('Live ordine non disponibile:',(err&&err.code)||err);if(isPermissionDenied(err))markLocalOrderClosed(o,'Questo ordine non è più attivo su questo telefono.');});
   activeOrderFirebaseListeners[o.orderId]={ref,fn};
 });
 
@@ -2436,7 +2450,8 @@ orderPollingInterval=setInterval(()=>{
 const freshActive=getLocalOrders().filter(o=>o.orderId&&isOrderActive(o.status,o.type));
 if(!freshActive.length){stopOrderStatusTracking();updateNavLiveDot(false);updateLiveTopOverlay();return;}
 const freshTrackable=freshActive.filter(o=>isValidFirebaseKey(o.firebaseKey));
-if(!freshTrackable.length){stopOrderStatusTracking();updateNavLiveDot(true);updateLiveTopOverlay();return;}
+freshActive.filter(o=>!isValidFirebaseKey(o.firebaseKey)).forEach(o=>markLocalOrderClosed(o,'Questo ordine non è più attivo.'));
+if(!freshTrackable.length){stopOrderStatusTracking();updateNavLiveDot(false);updateLiveTopOverlay();return;}
 pollOrderStatuses(freshTrackable);
 },ORDER_POLL_MS);
 }
@@ -2446,7 +2461,7 @@ if(!isValidFirebaseKey(o.firebaseKey))continue;
 try{
 const snap=await db.ref('ordini/'+o.firebaseKey).once('value');
 applyRemoteOrderStatus(o,snap.val());
-}catch(e){}
+}catch(e){if(isPermissionDenied(e))markLocalOrderClosed(o,'Questo ordine non è più attivo su questo telefono.');}
 }
 }
 
@@ -2837,6 +2852,7 @@ function getOrderProgress(s, typ) {
   const isPickup = (typ === 'pickup');
   if (s === 'rifiutato') return { percent: 0, step: -1, label: t('rejected'), icon: '❌', class: 'status-rifiutato' };
   if (s === 'annullato') return { percent: 0, step: -1, label: t('annullato'), icon: '🗑️', class: 'status-annullato' };
+  if (s === 'chiuso') return { percent: 0, step: -1, label: 'Ordine non più attivo', icon: 'ℹ️', class: 'status-annullato' };
   
   if (isPickup) {
     const map = {
@@ -2870,8 +2886,8 @@ function renderOrderTracker(s, mr, ot, delayMinutes, assignedName, delayNote) {
   const typ = ot || 'delivery';
   const pr = getOrderProgress(s, typ);
 
-  if (s === 'rifiutato' || s === 'annullato') {
-    const label = s === 'rifiutato' ? t('rejected') : t('annullato');
+  if (s === 'rifiutato' || s === 'annullato' || s === 'chiuso') {
+    const label = s === 'rifiutato' ? t('rejected') : (s === 'chiuso' ? 'Ordine non più attivo' : t('annullato'));
     return `
       <div class="order-status-tracker">
         <div class="order-status-badge ${pr.class}"><span>${pr.icon}</span> ${label}</div>
@@ -3035,9 +3051,9 @@ o.sort((a,b)=>b.date-a.date);
 const hasActive=o.some(x=>isOrderActive(x.status,x.type));updateNavLiveDot(hasActive);
 l.innerHTML=o.map(x=>{
 const ds=new Date(x.date).toLocaleDateString('it-IT',{day:'2-digit',month:'short'});const s=x.status||'new';const ot=x.type||'delivery';const tl=ot==='pickup'?'📦 Ritiro':'🛵 Consegna';
-const bc=s==='rifiutato'?'#ef4444':s==='annullato'?'#f87171':s==='preorder'?'var(--gold)':'var(--gold-dark)';
+const bc=s==='rifiutato'?'#ef4444':(s==='annullato'||s==='chiuso')?'#f87171':s==='preorder'?'var(--gold)':'var(--gold-dark)';
 const preOrderBadge=x.isPreOrder?`<span style="color:var(--gold);font-size:0.65rem;font-weight:700;background:rgba(212,168,75,0.2);padding:2px 8px;border-radius:10px;margin-left:5px;">📅 PRE-ORDINE</span>`:'';
-const tr=renderOrderTracker(s,x.motivoRifiuto||x.motivoAnnullamento,ot,x.delayMinutes,x.assignedName,x.delayNote);
+const tr=renderOrderTracker(s,x.motivoRifiuto||x.motivoAnnullamento||x.closedReason,ot,x.delayMinutes,x.assignedName,x.delayNote);
 const puoAnnullare=puoAnnullareOrdine(x)&&isValidFirebaseKey(x.firebaseKey);
 const annullamentoInfo=puoAnnullareOrdine(x)&&!isValidFirebaseKey(x.firebaseKey)
 ?`<span style="color:#f59e0b;font-size:0.8rem;font-weight:600;">🚫 Per annullare chiama la pizzeria</span>`
@@ -3079,18 +3095,20 @@ l.innerHTML=limited.map(r=>{const starsCount=Math.min(5,Math.max(0,parseInt(r.st
 
 function controllaRifiutiCliente(){
 try{
-const recent=getLocalOrders().filter(u=>u.orderId&&isValidFirebaseKey(u.firebaseKey)&&isOrderActive(u.status,u.type));
+const recent=getLocalOrders().filter(u=>u.orderId&&isOrderActive(u.status,u.type));
+recent.filter(u=>!isValidFirebaseKey(u.firebaseKey)).forEach(u=>markLocalOrderClosed(u,'Questo ordine non è più attivo.'));
 recent.forEach(u=>{
  db.ref('ordini/'+u.firebaseKey).once('value').then(snap=>{
   const d=snap.val();
-  if(!d||d.orderId!==u.orderId)return;
-  if(d.ownerUid&&u.ownerUid&&d.ownerUid!==u.ownerUid)return;
+  if(!d){markLocalOrderClosed(u,'Questo ordine non è più presente in pizzeria.');return;}
+  if(d.orderId!==u.orderId){markLocalOrderClosed(u,'Questo ordine non è più attivo.');return;}
+  if(d.ownerUid&&u.ownerUid&&d.ownerUid!==u.ownerUid){markLocalOrderClosed(u,'Questo ordine non è più attivo su questo telefono.');return;}
   applyRemoteOrderStatus(u,d);
   if(['rifiutato','annullato','delivered'].includes(d.status)){
    if(d.status!=='delivered')mostraModalChiusura(d.status,d.motivoRifiuto||d.motivoAnnullamento,u.orderId);
    renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();
   }
- }).catch(e=>{});
+ }).catch(e=>{if(isPermissionDenied(e))markLocalOrderClosed(u,'Questo ordine non è più attivo su questo telefono.');});
 });
 }catch(e){}
 }
@@ -3123,10 +3141,10 @@ function mostraModalChiusura(status,motivo,oid){
  const key=oid?('modalChiusuraMostrato_'+oid+'_'+status):null;
  if(key&&localStorage.getItem(key))return;
  const md=document.getElementById('modalRifiutoOrdine'),el=document.getElementById('motivoRifiutoModal'),title=document.getElementById('modalChiusuraTitle'),icon=document.getElementById('modalChiusuraIcon');
- const rejected=status==='rifiutato';
- if(icon)icon.textContent=rejected?'❌':'🗑️';
- if(title)title.textContent=rejected?'Ordine Rifiutato':'Ordine Annullato';
- if(el)el.textContent=motivo||(rejected?t('order_rejected_default'):'Il tuo ordine è stato annullato.');
+ const rejected=status==='rifiutato';const closed=status==='chiuso';
+ if(icon)icon.textContent=rejected?'❌':(closed?'ℹ️':'🗑️');
+ if(title)title.textContent=rejected?'Ordine Rifiutato':(closed?'Ordine non più attivo':'Ordine Annullato');
+ if(el)el.textContent=motivo||(rejected?t('order_rejected_default'):(closed?'Questo ordine non è più attivo.':'Il tuo ordine è stato annullato.'));
  if(md){md.style.display='flex';playNotificationSound();if(navigator.vibrate)navigator.vibrate([500,200,500]);}
  if(key)localStorage.setItem(key,'mostrato');
 }
