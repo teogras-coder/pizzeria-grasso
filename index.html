@@ -817,7 +817,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 
 <div class="modal-3d" id="reviewModal"><div class="modal-content-3d"><div class="modal-header"><h2><i class="fas fa-star"></i> <span data-i18n="leave_review">Lascia una Recensione</span></h2><button class="close-btn-3d" onclick="closeReviewModal()">×</button></div><div class="form-group"><label data-i18n="how_many_stars">Quante stelle? ⭐</label><div class="stars-input" id="starsInput"><span class="star" data-value="1" onclick="selectStar(1)">★</span><span class="star" data-value="2" onclick="selectStar(2)">★</span><span class="star" data-value="3" onclick="selectStar(3)">★</span><span class="star" data-value="4" onclick="selectStar(4)">★</span><span class="star" data-value="5" onclick="selectStar(5)">★</span></div></div><div class="form-group"><label data-i18n="your_name">Nome e Cognome</label><input type="text" id="reviewName" placeholder="Es. Mario Rossi"></div><div class="form-group"><label data-i18n="your_opinion">La tua opinione</label><textarea class="review-textarea" id="reviewText" placeholder="Scrivi qui la tua esperienza con la pizza..."></textarea></div><div class="form-group"><label data-i18n="order_number">Numero Ordine</label><input type="text" id="reviewOrderId" readonly style="opacity:.7;"></div><button class="review-submit-btn" onclick="submitReview()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_review">Invia Recensione</span></button></div></div>
 
-<div class="modal-3d" id="privacyModal"><div class="modal-content-3d"><div class="modal-header"><h2><i class="fas fa-shield-alt"></i> <span data-i18n="privacy_policy">Privacy Policy</span></h2><button class="close-btn-3d" onclick="closePrivacyModal()">×</button></div><div class="privacy-text"><p><strong>Antica Pizzeria Grasso</strong> <span data-i18n="privacy_respect">rispetta la tua privacy.</span></p><h3 data-i18n="what_data">📋 Quali dati raccogliamo</h3><ul><li data-i18n="data_name">Nome e Cognome</li><li data-i18n="data_phone">Numero di Telefono</li><li data-i18n="data_address">Indirizzo di Consegna</li><li data-i18n="data_notes">Note dell'Ordine</li></ul><h3 data-i18n="security">🔒 Sicurezza</h3><p data-i18n="security_text">Dati archiviati su server sicuri (Firebase/Google Cloud) con crittografia.</p><p>Per calcolare distanza e costo di consegna, indirizzo o coordinate GPS vengono inviati a OpenStreetMap/Nominatim solo per questo calcolo.</p><h3 data-i18n="retention">Conservazione</h3><p data-i18n="retention_text">Conserviamo i dati per 24 mesi.</p></div></div></div>
+<div class="modal-3d" id="privacyModal"><div class="modal-content-3d"><div class="modal-header"><h2><i class="fas fa-shield-alt"></i> <span data-i18n="privacy_policy">Privacy Policy</span></h2><button class="close-btn-3d" onclick="closePrivacyModal()">×</button></div><div class="privacy-text"><p><strong>Antica Pizzeria Grasso</strong> <span data-i18n="privacy_respect">rispetta la tua privacy.</span></p><h3 data-i18n="what_data">📋 Quali dati raccogliamo</h3><ul><li data-i18n="data_name">Nome e Cognome</li><li data-i18n="data_phone">Numero di Telefono</li><li data-i18n="data_address">Indirizzo di Consegna</li><li data-i18n="data_notes">Note dell'Ordine</li></ul><h3 data-i18n="security">🔒 Sicurezza</h3><p data-i18n="security_text">Dati archiviati su server sicuri (Firebase/Google Cloud) con crittografia.</p><p>Per calcolare distanza, percorso stradale e costo di consegna, indirizzo o coordinate GPS vengono inviati a OpenStreetMap/Nominatim e OSRM solo per questo calcolo.</p><h3 data-i18n="retention">Conservazione</h3><p data-i18n="retention_text">Conserviamo i dati per 24 mesi.</p></div></div></div>
 <div class="toast-3d" id="toast"></div>
 <div id="cookieBanner"><p><span data-i18n="cookie_text">Utilizziamo cookie tecnici.</span> <a onclick="openPrivacyModal()" style="color:var(--gold);cursor:pointer;" data-i18n="privacy_policy">Privacy Policy</a></p><button onclick="acceptCookies()" data-i18n="accept">Accetta</button></div>
 
@@ -898,6 +898,8 @@ let fcmForegroundBound=false;
 let currentUser=null,currentLang='it',cart=[],orderType='delivery',hasSelectedDeliveryType=false;
 let deliveryAddressGeo={key:'',status:'idle',lat:null,lng:null,message:''};
 let deliveryAddressGeoTimer=null;
+let deliveryRoute={key:'',status:'idle',distanceKm:null,durationMin:null};
+let deliveryRouteRequest=0;
 let deliveryAddressGeoRequest=0;
 let timeMode='asap',currentSearchCat='',currentGlobalSearchQuery='',selectedStars=0,pendingReviewOrderId=null;
 let orderStatusListeners={},ordersData={};
@@ -1703,8 +1705,9 @@ function getPreviewDeliveryFee(productsTot){
   if(!hasSelectedDeliveryType||orderType!=='delivery'||appData.settings.deliveryEnabled===false||productsTot<=0)return 0;
   const coords=getResolvedDeliveryCoords();
   if(coords&&appData.settings.pizzeriaLat&&appData.settings.pizzeriaLng){
-    const dist=calculateDistance(appData.settings.pizzeriaLat,appData.settings.pizzeriaLng,coords.lat,coords.lng);
-    const{fee,outOfRange}=computeDeliveryFee(dist);
+    const info=getDeliveryDistanceInfo(coords);
+    if(!info)return 0;
+    const{fee,outOfRange}=computeDeliveryFee(info.distanceKm);
     return outOfRange?0:fee;
   }
   return 0;
@@ -1744,6 +1747,77 @@ function updateNavLiveDotOld(){try{const o=JSON.parse(localStorage.getItem('pizz
 async function clearCart(){if(!cart.length)return;const ok=await showConfirm(t('empty_cart_confirm'));if(!ok)return;cart=[];hasSelectedDeliveryType=false;updateCartBadge();openCart();showToast(t('cart_emptied'))}
 function calculateDistance(a,b,c,d){const R=6371,dL=(c-a)*Math.PI/180,dN=(d-b)*Math.PI/180;const x=Math.sin(dL/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dN/2)**2;return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x))}
 function computeDeliveryFee(dist){const bf=parseFloat(appData.settings.deliveryBaseFee)||3,mr=parseFloat(appData.settings.deliveryMaxRadius)||4,er=parseFloat(appData.settings.deliveryExtraRadius)||6,ef=parseFloat(appData.settings.deliveryExtraFee)||2;if(dist===null)return{fee:bf,outOfRange:false,withExtra:false};if(dist>er)return{fee:0,outOfRange:true,withExtra:false};if(dist>mr)return{fee:bf+ef,outOfRange:false,withExtra:true};return{fee:bf,outOfRange:false,withExtra:false}}
+
+const DELIVERY_ROUTE_CACHE_KEY='apg_delivery_route_cache_v1';
+function getDeliveryRouteKey(coords){
+  const pLat=parseFloat(appData.settings.pizzeriaLat),pLng=parseFloat(appData.settings.pizzeriaLng);
+  if(!coords||!pLat||!pLng)return '';
+  return [pLat,pLng,coords.lat,coords.lng].map(v=>Number(v).toFixed(5)).join('|');
+}
+function readDeliveryRouteCache(){
+  try{const c=JSON.parse(localStorage.getItem(DELIVERY_ROUTE_CACHE_KEY)||'{}');return c&&typeof c==='object'?c:{};}catch(e){return{};}
+}
+function writeDeliveryRouteCache(key,value){
+  try{
+    const cache=readDeliveryRouteCache();cache[key]={...value,ts:Date.now()};
+    const keys=Object.keys(cache).sort((a,b)=>(cache[b].ts||0)-(cache[a].ts||0));
+    keys.slice(50).forEach(k=>delete cache[k]);
+    localStorage.setItem(DELIVERY_ROUTE_CACHE_KEY,JSON.stringify(cache));
+  }catch(e){}
+}
+function getDeliveryDistanceInfo(coords){
+  const pLat=parseFloat(appData.settings.pizzeriaLat),pLng=parseFloat(appData.settings.pizzeriaLng);
+  if(!coords||!pLat||!pLng)return null;
+  const key=getDeliveryRouteKey(coords);
+  if(deliveryRoute.key===key&&deliveryRoute.status==='ok'&&deliveryRoute.distanceKm!==null){
+    return{distanceKm:deliveryRoute.distanceKm,durationMin:deliveryRoute.durationMin,type:'road'};
+  }
+  if(deliveryRoute.key===key&&deliveryRoute.status==='error'){
+    return{distanceKm:calculateDistance(pLat,pLng,coords.lat,coords.lng),durationMin:null,type:'straight'};
+  }
+  return null;
+}
+async function ensureDeliveryRoute(coords){
+  const pLat=parseFloat(appData.settings.pizzeriaLat),pLng=parseFloat(appData.settings.pizzeriaLng);
+  if(!coords||!pLat||!pLng)return null;
+  const key=getDeliveryRouteKey(coords);
+  if(deliveryRoute.key===key&&deliveryRoute.status==='ok')return getDeliveryDistanceInfo(coords);
+  if(deliveryRoute.key===key&&deliveryRoute.status==='loading'&&deliveryRoute.promise)return deliveryRoute.promise;
+  const cached=readDeliveryRouteCache()[key];
+  if(cached&&cached.distanceKm!==undefined&&(Date.now()-(cached.ts||0))<7*24*60*60*1000){
+    deliveryRoute={key,status:'ok',distanceKm:parseFloat(cached.distanceKm),durationMin:cached.durationMin===null||cached.durationMin===undefined?null:parseFloat(cached.durationMin)};
+    return getDeliveryDistanceInfo(coords);
+  }
+  const requestId=++deliveryRouteRequest;
+  deliveryRoute={key,status:'loading',distanceKm:null,durationMin:null};
+  const promise=(async()=>{
+    try{
+      const straightKm=calculateDistance(pLat,pLng,coords.lat,coords.lng);
+      const url=`https://router.project-osrm.org/route/v1/driving/${pLng},${pLat};${coords.lng},${coords.lat}?overview=false&alternatives=false&steps=false`;
+      const controller=('AbortController' in window)?new AbortController():null;
+      const timer=controller?setTimeout(()=>controller.abort(),4000):null;
+      let res;
+      try{res=await fetch(url,controller?{signal:controller.signal}:{});}
+      finally{if(timer)clearTimeout(timer);}
+      if(!res.ok)throw new Error('routing');
+      const data=await res.json();
+      const route=data&&Array.isArray(data.routes)?data.routes[0]:null;
+      const distanceKm=route?parseFloat(route.distance)/1000:NaN;
+      const durationMin=route&&route.duration!==undefined?parseFloat(route.duration)/60:null;
+      if(!isFinite(distanceKm)||distanceKm<0||distanceKm<straightKm*0.8||distanceKm>Math.max(straightKm*3,straightKm+10))throw new Error('routing_invalid');
+      if(requestId!==deliveryRouteRequest)return null;
+      deliveryRoute={key,status:'ok',distanceKm,durationMin:isFinite(durationMin)?durationMin:null};
+      writeDeliveryRouteCache(key,{distanceKm:deliveryRoute.distanceKm,durationMin:deliveryRoute.durationMin});
+    }catch(e){
+      if(requestId!==deliveryRouteRequest)return null;
+      deliveryRoute={key,status:'error',distanceKm:null,durationMin:null};
+    }
+    if(typeof orderType!=='undefined'&&orderType==='delivery'&&typeof updateCartTotals==='function')updateCartTotals();
+    return getDeliveryDistanceInfo(coords);
+  })();
+  deliveryRoute.promise=promise;
+  return promise;
+}
 const DELIVERY_GEO_CACHE_KEY='apg_delivery_geocode_cache_v1';
 function normalizeAddressText(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();}
 function getDeliveryAddressParts(){
@@ -1778,7 +1852,7 @@ function onDeliveryAddressInput(){
   invalidateCustomerGPS();
   persistCheckoutCustomerProfile();
   const key=getDeliveryAddressKey();
-  if(deliveryAddressGeo.key!==key)deliveryAddressGeo={key:'',status:'idle',lat:null,lng:null,message:''};
+  if(deliveryAddressGeo.key!==key){deliveryAddressGeo={key:'',status:'idle',lat:null,lng:null,message:''};deliveryRoute={key:'',status:'idle',distanceKm:null,durationMin:null};deliveryRouteRequest++;}
   scheduleDeliveryAddressGeocode();
   if(typeof orderType!=='undefined'&&orderType==='delivery'&&typeof updateCartTotals==='function')updateCartTotals();
 }
@@ -1929,14 +2003,23 @@ let finalTotal=tot,isOutOfRange=false,isDeliveryBlocked=false;
 if(hasSelectedDeliveryType&&orderType==='delivery'&&appData.settings.deliveryEnabled!==false&&cart.length>0){
 const coords=getResolvedDeliveryCoords();
 if(coords&&appData.settings.pizzeriaLat&&appData.settings.pizzeriaLng){
-const dist=calculateDistance(appData.settings.pizzeriaLat,appData.settings.pizzeriaLng,coords.lat,coords.lng);
+const info=getDeliveryDistanceInfo(coords);
+if(!info){
+isDeliveryBlocked=true;
+document.getElementById('deliveryFeeRow').style.display='flex';document.getElementById('deliveryFeeValue').textContent='da calcolare';document.getElementById('distanceInfo').style.display='block';
+document.getElementById('distanceText').textContent='📍 Calcolo percorso stradale…';document.getElementById('distanceText').style.color='#fbbf24';document.getElementById('checkoutBtn').disabled=true;
+ensureDeliveryRoute(coords);
+}else{
+const dist=info.distanceKm;
 const{fee,outOfRange,withExtra}=computeDeliveryFee(dist);isOutOfRange=outOfRange;isDeliveryBlocked=outOfRange;
+const distLabel=info.type==='road'?`${dist.toFixed(1)} km su strada${info.durationMin!==null?' • circa '+Math.max(1,Math.round(info.durationMin))+' min':''}`:`${dist.toFixed(1)} km (distanza stimata)`;
 if(outOfRange){
 document.getElementById('deliveryFeeRow').style.display='none';document.getElementById('distanceInfo').style.display='block';
-document.getElementById('distanceText').textContent=`📍 ${dist.toFixed(1)} km — Fuori dal raggio di consegna`;document.getElementById('distanceText').style.color='#ef4444';document.getElementById('checkoutBtn').disabled=true;
+document.getElementById('distanceText').textContent=`📍 ${distLabel} — Fuori dal raggio di consegna`;document.getElementById('distanceText').style.color='#ef4444';document.getElementById('checkoutBtn').disabled=true;
 }else{
 document.getElementById('deliveryFeeRow').style.display='flex';document.getElementById('deliveryFeeValue').textContent='€'+fee.toFixed(2);document.getElementById('distanceInfo').style.display='block';
-document.getElementById('distanceText').textContent=withExtra?`📍 ${dist.toFixed(1)} km (+supplemento)`:`📍 ${dist.toFixed(1)} km`;document.getElementById('distanceText').style.color=withExtra?'#fbbf24':'#3498db';document.getElementById('checkoutBtn').disabled=false;finalTotal=tot+fee;
+document.getElementById('distanceText').textContent=withExtra?`📍 ${distLabel} (+supplemento)`:`📍 ${distLabel}`;document.getElementById('distanceText').style.color=withExtra?'#fbbf24':'#3498db';document.getElementById('checkoutBtn').disabled=false;finalTotal=tot+fee;
+}
 }
 }else{
 isDeliveryBlocked=true;
@@ -2410,6 +2493,7 @@ if(!isValidItalianPhone(phone)){
   return;
 }
 let deliveryCoords=null;
+let deliveryDistanceInfo=null;
 if(orderType==='delivery'){
 const street=document.getElementById('customerStreet')?.value.trim();
 const number=document.getElementById('customerNumber')?.value.trim();
@@ -2417,8 +2501,9 @@ if(!street||!number){showToast(t('fill_address'));return;}
 deliveryCoords=await ensureDeliveryAddressGeocoded(true);
 if(!deliveryCoords){showToast('⚠️ Indirizzo non riconosciuto: controlla via, civico e città oppure usa il GPS.');return;}
 if(!appData.settings.pizzeriaLat||!appData.settings.pizzeriaLng){showToast('⚠️ Calcolo consegna non disponibile: chiama la pizzeria.');return;}
-const dist=calculateDistance(appData.settings.pizzeriaLat,appData.settings.pizzeriaLng,deliveryCoords.lat,deliveryCoords.lng);
-const feeCheck=computeDeliveryFee(dist);
+deliveryDistanceInfo=await ensureDeliveryRoute(deliveryCoords);
+if(!deliveryDistanceInfo){showToast('⚠️ Calcolo consegna non disponibile: chiama la pizzeria.');return;}
+const feeCheck=computeDeliveryFee(deliveryDistanceInfo.distanceKm);
 if(feeCheck.outOfRange){updateCartTotals();showToast(t('out_of_range'));return;}
 }
 persistCheckoutCustomerProfile();
@@ -2444,15 +2529,14 @@ if(!currentFcmToken&&'Notification' in window&&Notification.permission==='grante
 let productsTotal=0,deliveryFee=0,finalTotal=0;
 cart.forEach(i=>{if(i.isPromo)productsTotal+=i.totalPrice||0;else productsTotal+=(i.price||0)*(i.qty||1);});
 if(orderType==='delivery'){
-const dist=calculateDistance(appData.settings.pizzeriaLat,appData.settings.pizzeriaLng,deliveryCoords.lat,deliveryCoords.lng);
-deliveryFee=computeDeliveryFee(dist).fee;
+deliveryFee=computeDeliveryFee(deliveryDistanceInfo.distanceKm).fee;
 }
 finalTotal=productsTotal+deliveryFee;
 const orderData={
 name:name,phone:phone,
 address:orderType==='delivery'?`${document.getElementById('customerStreet').value} ${document.getElementById('customerNumber').value}`.trim():'',
 notes:document.getElementById('customerNotes')?.value||'',type:orderType,items:[...cart],productsTotal:productsTotal,
-deliveryFee:deliveryFee,finalTotal:finalTotal,customerLat:deliveryCoords?deliveryCoords.lat:null,customerLng:deliveryCoords?deliveryCoords.lng:null,customerLocationSource:deliveryCoords?deliveryCoords.source:null,
+deliveryFee:deliveryFee,finalTotal:finalTotal,customerLat:deliveryCoords?deliveryCoords.lat:null,customerLng:deliveryCoords?deliveryCoords.lng:null,customerLocationSource:deliveryCoords?deliveryCoords.source:null,deliveryDistanceKm:deliveryDistanceInfo?Math.round(deliveryDistanceInfo.distanceKm*1000)/1000:null,deliveryDistanceType:deliveryDistanceInfo?deliveryDistanceInfo.type:null,deliveryDurationMin:deliveryDistanceInfo&&deliveryDistanceInfo.durationMin!==null?Math.round(deliveryDistanceInfo.durationMin):null,
 scheduledTime:scheduledTime,isPreOrder:isPreOrder,scheduledDate:scheduledDate,pushToken:currentFcmToken||null
 };
 sendOrder(orderData);
@@ -2483,7 +2567,7 @@ orderId:oid,userId:uid,customerName:sanitizeWA(d.name),customerPhone:sanitizeWA(
 address:d.type==='delivery'?sanitizeWA(d.address):'',notes:sanitizeWA(d.notes),type:d.type,
 scheduledTime:d.scheduledTime,isPreOrder:d.isPreOrder||false,scheduledDate:d.scheduledDate||null,
 items:d.items,productsTotal:d.productsTotal,deliveryFee:d.deliveryFee,finalTotal:d.finalTotal,
-customerLat:d.customerLat,customerLng:d.customerLng,pushToken:d.pushToken||null,status:d.isPreOrder?'preorder':'new',timestamp:Date.now()
+customerLat:d.customerLat,customerLng:d.customerLng,customerLocationSource:d.customerLocationSource||null,deliveryDistanceKm:d.deliveryDistanceKm===undefined?null:d.deliveryDistanceKm,deliveryDistanceType:d.deliveryDistanceType||null,deliveryDurationMin:d.deliveryDurationMin===undefined?null:d.deliveryDurationMin,pushToken:d.pushToken||null,status:d.isPreOrder?'preorder':'new',timestamp:Date.now()
 });
 localStorage.setItem('lastOrderTime',Date.now());saveOrderToLocal(d);startOrderStatusTracking();updateLiveTopOverlay();
 cart=[];hasSelectedDeliveryType=false;updateCartBadge();closeCart();
