@@ -2949,7 +2949,7 @@ const readFreshOrder=async()=>{
   if(d.ownerUid&&currentUser&&d.ownerUid!==currentUser.uid)return {...d,_ownerMismatch:true};
   return d;
 };
-const cancelBlockedMessage=status=>status==='annullato'?'🗑️ Ordine già annullato':(status==='rifiutato'?'🚫 Ordine rifiutato: chiama la pizzeria':(status==='delivered'?'🎉 Ordine già consegnato':'🚫 Ordine già accettato: chiama la pizzeria'));
+const cancelBlockedMessage=status=>status==='annullato'?'🗑️ Ordine già annullato':(status==='rifiutato'?'🚫 Ordine rifiutato: chiama la pizzeria':(status==='delivered'?'🎉 Ordine già consegnato':'🚫 Ordine già accettato: per annullare o modificare chiama la pizzeria 0884 660377'));
 try{
 const authUser=await ensureAuthUser();
 if(!authUser||!authUser.uid){showToast('⚠️ Connessione non pronta: riprova tra un attimo');return;}
@@ -3041,7 +3041,7 @@ const tr=renderOrderTracker(s,x.motivoRifiuto||x.motivoAnnullamento,ot,x.delayMi
 const puoAnnullare=puoAnnullareOrdine(x)&&isValidFirebaseKey(x.firebaseKey);
 const annullamentoInfo=puoAnnullareOrdine(x)&&!isValidFirebaseKey(x.firebaseKey)
 ?`<span style="color:#f59e0b;font-size:0.8rem;font-weight:600;">🚫 Per annullare chiama la pizzeria</span>`
-:(!puoAnnullare&&['accettato','preparing','delayed','ready','picked','delivering'].includes(s)?`<span style="color:#f59e0b;font-size:0.8rem;font-weight:600;">🚫 Ordine già accettato: chiama la pizzeria</span>`:'');
+:(!puoAnnullare&&['accettato','preparing','delayed','ready','picked','delivering'].includes(s)?`<span style="color:#f59e0b;font-size:0.8rem;font-weight:600;">🚫 Ordine già accettato: per annullare o modificare chiama la pizzeria <a href="tel:+390884660377" style="color:inherit;text-decoration:underline;">0884 660377</a></span>`:'');
 const isCompleted=(s==='delivered');
 const safeOid=escapeHtml(x.orderId||'');
 const reviewBtnHtml=isCompleted&&!x.reviewed?`<button class="btn-review-order" onclick="openReviewForOrder('${safeOid}')">⭐ Recensisci</button>`:'';
