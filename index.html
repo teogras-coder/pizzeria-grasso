@@ -397,16 +397,10 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
 .form-group input.input-invalid{border-color:#ef4444!important;box-shadow:0 0 0 2px rgba(239,68,68,.25);}
 .phone-hint{font-size:.73rem;color:#a08b6d;margin-top:4px;display:block;}
 .phone-hint.error{color:#f87171;font-weight:600;}
-.privacy-checkbox{display:flex;align-items:center;gap:12px;margin-top:10px;padding:14px;background:rgba(212,168,75,.1);border-radius:10px;border:2px solid rgba(212,168,75,.35);cursor:pointer;min-height:56px;-webkit-tap-highlight-color:transparent}
-.privacy-checkbox.is-checked{border-color:var(--gold);background:rgba(212,168,75,.22)}
-.privacy-checkbox input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:0 0 30px;width:30px!important;height:30px;padding:0!important;margin:0;border:2px solid var(--gold)!important;border-radius:7px;background:var(--card)!important;cursor:pointer;position:relative}
-.privacy-checkbox input[type=checkbox]:checked{background:var(--gold)!important}
-.privacy-checkbox input[type=checkbox]:checked::after{content:'✓';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dark);font-size:24px;font-weight:900;line-height:1}
-.privacy-checkbox>span{font-size:.9rem;color:var(--cream);line-height:1.4}
-.privacy-checkbox a{color:var(--gold);text-decoration:underline;font-weight:700}
-.promo-notice{display:none;margin-top:8px;padding:12px;border-radius:10px;border:1px solid rgba(248,113,113,.55);background:rgba(127,29,29,.28);color:var(--cream);font-size:.85rem;line-height:1.4}
-.promo-notice.show{display:block}
-.promo-notice button{margin-top:10px;width:100%;padding:12px;border:0;border-radius:9px;background:var(--gold);color:var(--dark);font-weight:800;cursor:pointer}
+.privacy-checkbox{display:flex;align-items:flex-start;gap:10px;margin-top:10px;padding:10px;background:rgba(212,168,75,.1);border-radius:8px;border:1px solid rgba(212,168,75,.2)}
+.privacy-checkbox input[type=checkbox]{margin-top:3px;flex:0 0 18px;width:18px!important;height:18px;padding:0!important;accent-color:var(--gold);cursor:pointer}
+.privacy-checkbox label{font-size:.8rem;color:var(--cream);line-height:1.4}
+.privacy-checkbox a{color:var(--gold);text-decoration:underline}
 .gps-btn{background:linear-gradient(180deg,#3498db 0%,#2980b9 100%);color:white;border:none;padding:10px 15px;border-radius:8px;font-size:.85rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;width:100%}
 .time-toggle{display:flex;gap:10px;margin-bottom:10px}
 .time-option{flex:1;padding:10px;border-radius:10px;border:1px solid var(--gold-dark);background:var(--card);color:var(--cream);text-align:center;cursor:pointer;font-size:.8rem;font-weight:600}
@@ -774,7 +768,9 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
       <textarea id="profileNotes" rows="2" placeholder="Es. Citofono Rossi, 2° piano..."></textarea>
     </div>
     <div class="form-group">
-      <label class="privacy-checkbox"><input type="checkbox" id="profilePrivacyConsent" onchange="savePrivacyChoice(this)"><span>Ho letto la <a href="#" onclick="event.preventDefault();event.stopPropagation();openPrivacyModal()">Privacy</a> *</span></label><label class="privacy-checkbox"><input type="checkbox" id="profilePromoConsent" onchange="savePromoChoice(this)"><span>Voglio ricevere anche promozioni (facoltativo, revocabile)</span></label><div class="promo-notice" id="profilePromoNotice">Per ricevere le promozioni devi prima attivare le notifiche.<button type="button" onclick="enablePromoNotifications(event)">Attiva notifiche</button></div>
+      <div class="privacy-checkbox">
+        <input type="checkbox" id="profilePrivacyConsent" onchange="savePrivacyChoice(this)">
+        <label for="profilePrivacyConsent">Ho letto la <a onclick="openPrivacyModal()">Privacy</a> *</label></div><div class="privacy-checkbox"><input type="checkbox" id="profilePromoConsent" onchange="savePromoChoice(this)"><label for="profilePromoConsent">Voglio ricevere anche promozioni (facoltativo, revocabile)</label>
       </div>
     </div>
     <button type="button" class="checkout-btn-3d" onclick="saveProfileLogin()">
@@ -817,7 +813,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <div class="form-group" id="addressGroup" style="display:none;"><label data-i18n="address_label">Indirizzo di Consegna (Via / Piazza e Civico) *</label><div style="display:flex;gap:8px;"><input type="text" id="customerStreet" placeholder="Via o Piazza" style="flex:3;" oninput="onDeliveryAddressInput()"><input type="text" id="customerNumber" placeholder="N. Civico" style="flex:1;" oninput="onDeliveryAddressInput()"></div><button class="gps-btn" id="gpsBtn" onclick="getGPSLocation()"><i class="fas fa-location-crosshairs"></i> <span data-i18n="use_gps">Rileva Posizione GPS</span></button></div>
 <div class="form-group"><label data-i18n="notes_label">Note per la Cucina o il Fattorino (opzionale)</label><textarea id="customerNotes" rows="2" placeholder="Citofono, scala, piano, impasto ben cotto..." oninput="persistCheckoutCustomerProfile()"></textarea></div>
 <div aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9999px;top:-9999px;"><input type="text" id="honeypot" name="website" autocomplete="off" tabindex="-1"></div>
-<div class="form-group"><label class="privacy-checkbox"><input type="checkbox" id="privacyConsent" required onchange="savePrivacyChoice(this)"><span>Ho letto la <a href="#" onclick="event.preventDefault();event.stopPropagation();openPrivacyModal()">Privacy</a> *</span></label><label class="privacy-checkbox"><input type="checkbox" id="promoConsent" onchange="savePromoChoice(this)"><span>Voglio ricevere anche promozioni (facoltativo, revocabile)</span></label><div class="promo-notice" id="promoNotice">Per ricevere le promozioni devi prima attivare le notifiche.<button type="button" onclick="enablePromoNotifications(event)">Attiva notifiche</button></div></div></div><button class="checkout-btn-3d" id="checkoutBtn" style="display:none;" onclick="confirmAndSendOrder()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_order">Invia Ordine</span></button></div></div>
+<div class="form-group"><div class="privacy-checkbox"><input type="checkbox" id="privacyConsent" required onchange="savePrivacyChoice(this)"><label for="privacyConsent">Ho letto la <a onclick="openPrivacyModal()">Privacy</a> *</label></div><div class="privacy-checkbox"><input type="checkbox" id="promoConsent" onchange="savePromoChoice(this)"><label for="promoConsent">Voglio ricevere anche promozioni (facoltativo, revocabile)</label></div></div></div><button class="checkout-btn-3d" id="checkoutBtn" style="display:none;" onclick="confirmAndSendOrder()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_order">Invia Ordine</span></button></div></div>
 
 <div class="modal-3d" id="reviewModal"><div class="modal-content-3d"><div class="modal-header"><h2><i class="fas fa-star"></i> <span data-i18n="leave_review">Lascia una Recensione</span></h2><button class="close-btn-3d" onclick="closeReviewModal()">×</button></div><div class="form-group"><label data-i18n="how_many_stars">Quante stelle? ⭐</label><div class="stars-input" id="starsInput"><span class="star" data-value="1" onclick="selectStar(1)">★</span><span class="star" data-value="2" onclick="selectStar(2)">★</span><span class="star" data-value="3" onclick="selectStar(3)">★</span><span class="star" data-value="4" onclick="selectStar(4)">★</span><span class="star" data-value="5" onclick="selectStar(5)">★</span></div></div><div class="form-group"><label data-i18n="your_name">Nome e Cognome</label><input type="text" id="reviewName" placeholder="Es. Mario Rossi"></div><div class="form-group"><label data-i18n="your_opinion">La tua opinione</label><textarea class="review-textarea" id="reviewText" placeholder="Scrivi qui la tua esperienza con la pizza..."></textarea></div><div class="form-group"><label data-i18n="order_number">Numero Ordine</label><input type="text" id="reviewOrderId" readonly style="opacity:.7;"></div><button class="review-submit-btn" onclick="submitReview()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_review">Invia Recensione</span></button></div></div>
 
@@ -1536,9 +1532,9 @@ function promoChoice(){try{return JSON.parse(localStorage.getItem('apg_promo_cho
 function applyPrivacyChoices(){
  const pc=privacyChoice(), pr=promoChoice();
  const accepted=Boolean(pc && pc.version===PRIVACY_VERSION && pc.accepted);
- ['privacyConsent','profilePrivacyConsent'].forEach(id=>{const el=document.getElementById(id);if(el){el.checked=accepted;el.closest('.privacy-checkbox')?.classList.toggle('is-checked',accepted)}});
+ ['privacyConsent','profilePrivacyConsent'].forEach(id=>{const el=document.getElementById(id);if(el)el.checked=accepted});
  const promo=Boolean(pr && pr.consent);
- ['promoConsent','profilePromoConsent'].forEach(id=>{const el=document.getElementById(id);if(el){el.checked=promo;el.closest('.privacy-checkbox')?.classList.toggle('is-checked',promo)}});
+ ['promoConsent','profilePromoConsent'].forEach(id=>{const el=document.getElementById(id);if(el)el.checked=promo});
 }
 function savePrivacyChoice(el){
  el=el||document.getElementById('profilePrivacyConsent')||document.getElementById('privacyConsent');
@@ -1546,37 +1542,9 @@ function savePrivacyChoice(el){
  else localStorage.removeItem('apg_privacy_choice');
  applyPrivacyChoices(); syncPushConsent();
 }
-function notificationsActive(){return ('Notification' in window)&&Notification.permission==='granted'}
-function showPromoNotice(show){
- ['promoNotice','profilePromoNotice'].forEach(id=>document.getElementById(id)?.classList.toggle('show',Boolean(show)));
-}
-async function enablePromoNotifications(event){
- if(event){event.preventDefault();event.stopPropagation()}
- if(!('Notification' in window)){showToast('Notifiche non supportate su questo dispositivo');return}
- let permission=Notification.permission;
- if(permission==='default'){try{permission=await Notification.requestPermission()}catch(e){}}
- if(permission==='granted'){
-  showPromoNotice(false);
-  await syncFcmToken().catch(()=>null);
-  localStorage.setItem('apg_promo_choice',JSON.stringify({consent:true,version:PRIVACY_VERSION,at:Date.now()}));
-  applyPrivacyChoices(); await syncPushConsent();
-  showToast('✅ Notifiche e promozioni attivate');
- }else{
-  showPromoNotice(true);
-  showToast('Notifiche non attivate: consentile nelle impostazioni del telefono');
- }
-}
 async function savePromoChoice(el){
  el=el||document.getElementById('profilePromoConsent')||document.getElementById('promoConsent');
  const consent=Boolean(el&&el.checked);
- if(consent&&!notificationsActive()){
-  if(el)el.checked=false;
-  applyPrivacyChoices();
-  showPromoNotice(true);
-  showToast('Prima attiva le notifiche per ricevere le promozioni');
-  return;
- }
- showPromoNotice(false);
  localStorage.setItem('apg_promo_choice',JSON.stringify({consent,version:PRIVACY_VERSION,at:Date.now()}));
  applyPrivacyChoices(); await syncPushConsent();
  showToast(consent?'✅ Promozioni attivate':'Promozioni disattivate');
