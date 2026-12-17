@@ -1665,7 +1665,7 @@ const deliveryFeeDisplay = o.deliveryFee && o.deliveryFee > 0 ? `<div style="fon
 
 if (tipo === 'preorder') {
 statusBadge = `<span class="status-badge preorder">📅 PRE-ORDINE</span>`; extraClass = 'preorder';
-ah = `<button class="btn-transform" onclick="trasformaInOrdine('${escapeAttr(id)}')">📅 Trasforma</button>${btnRistampa}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">🗑️ Elimina</button>`;
+ah = `<button class="btn-transform" onclick="trasformaInOrdine('${escapeAttr(id)}')">📅 Trasforma</button>${btnRistampa}<button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">❌ Annulla pre-ordine</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">🗑️ Elimina</button>`;
 motivoMessage = `<div class="order-preorder-message"><strong>📅 PRE-ORDINE:</strong> ${escapeAttr(o.scheduledDate || '?')} alle ${escapeAttr(o.scheduledTime || '?')}</div>`;
 } else if (tipo === 'annullati') {
 statusBadge = '<span class="status-badge annullato">🗑️ ANNULLATO</span>'; borderColor = '#f87171'; extraClass = 'annullati';
@@ -1756,8 +1756,9 @@ async function setOrderDelayed(id) {
 
 async function rifiutaOrdine(id) {
   if (!requireAdmin()) return;
-  const mot = await showPrompt('Rifiuta Ordine', 'Motivo:', 'Es: Troppi ordini', 'Troppi ordini');
-  if (mot === null || !mot.trim()) return;
+  const isPreorder = (ordersCache[id] || {}).status === 'preorder';
+  const mot = await showPrompt(isPreorder ? 'Annulla pre-ordine' : 'Rifiuta Ordine', 'Motivo per il cliente (facoltativo):', 'Es: Non possiamo prendere questo pre-ordine', isPreorder ? 'Non possiamo prendere questo pre-ordine' : 'Troppi ordini');
+  if (mot === null) return;
   const updates = {};
   updates['ordini/' + id + '/status'] = 'rifiutato';
   updates['ordini/' + id + '/motivoRifiuto'] = sanitize(mot);
@@ -1767,7 +1768,7 @@ async function rifiutaOrdine(id) {
   updates['deliveryClaims/' + id] = null;
   try {
     await db.ref().update(updates);
-    showToast('❌ Ordine rifiutato');
+    showToast(isPreorder ? '❌ Pre-ordine annullato, cliente avvisato' : '❌ Ordine rifiutato');
     renderOrders(ordersCache);
     notifyClients();
   } catch (e) { showToast('❌ ' + e.message); }
