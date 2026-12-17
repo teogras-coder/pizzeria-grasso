@@ -1027,8 +1027,8 @@ if (!deliveredToday.length) deliveredEl.innerHTML = '<div class="empty-state"><i
 else deliveredEl.innerHTML = deliveredToday.map(o => renderOrderCard(o, 'delivered')).join('');
 }
 
-// Card del pool: solo dati minimi, niente nome/telefono/indirizzo/note
-// finché la consegna non viene presa in carico.
+// Card del pool: mappa esatta visibile prima della presa in carico su richiesta di Matteo;
+// nome/telefono/note restano nascosti finché la consegna non viene accettata.
 function renderPoolCard(entry) {
 const baseTime = entry.timestamp || entry.readyAt || 0;
 const timeStr = baseTime ? new Date(baseTime).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -1042,11 +1042,15 @@ if (!isNaN(distanceKm)) infoRows += `<div><i class="fas fa-route"></i> ${distanc
 if (entry.area) infoRows += `<div><i class="fas fa-map-marker-alt"></i> Zona: <strong>${sanitize(entry.area)}</strong></div>`;
 if (entry.scheduledTime) infoRows += `<div><i class="fas fa-clock"></i> Orario richiesto: <strong>${sanitize(entry.scheduledTime)}</strong></div>`;
 if (entry.paymentMethod) infoRows += `<div><i class="fas fa-money-bill-wave"></i> Pagamento: <strong>${sanitize(entry.paymentMethod)}</strong></div>`;
+if (entry.address) infoRows += `<div><i class="fas fa-map-marker-alt"></i> <strong>${sanitize(entry.address)}</strong></div>`;
+const poolLat = parseFloat(entry.customerLat);
+const poolLng = parseFloat(entry.customerLng);
+const poolMapsBtn = (entry.address || (!isNaN(poolLat) && !isNaN(poolLng))) ? `<button class="btn-action btn-maps" onclick="openMaps('${encodeURIComponent(entry.address || '').replace(/'/g, '%27')}', ${isNaN(poolLat) ? 'null' : poolLat}, ${isNaN(poolLng) ? 'null' : poolLng})"><i class="fas fa-map-marked-alt"></i> Vedi sulla mappa</button>` : '';
 return `<div class="order-card available">
 <div class="order-header"><span class="order-id">${sanitize(entry.orderId || entry.id)}${timeStr ? ` <span style="color:#8a7a5a;font-size:0.75rem;font-weight:400;">(${timeStr})</span>` : ''}</span><span class="order-status ${statusClass}">${sanitize(statusLabel(entry))}</span></div>
 <div class="order-info">${infoRows}</div>
 <div class="order-total"><span>Totale da incassare</span><span>€${(parseFloat(entry.finalTotal) || 0).toFixed(2)}</span></div>
-<div class="order-actions"><button class="btn-action btn-accept" onclick="acceptOrder('${entry.id}')"><i class="fas fa-check-circle"></i> ACCETTA ORDINE</button><button class="btn-action btn-abandon" onclick="declineOrder('${entry.id}')"><i class="fas fa-times"></i> Rifiuta questa consegna</button></div></div>`;
+<div class="order-actions">${poolMapsBtn}<button class="btn-action btn-accept" onclick="acceptOrder('${entry.id}')"><i class="fas fa-check-circle"></i> ACCETTA ORDINE</button><button class="btn-action btn-abandon" onclick="declineOrder('${entry.id}')"><i class="fas fa-times"></i> Rifiuta questa consegna</button></div></div>`;
 }
 
 function renderOrderCard(order, mode) {
