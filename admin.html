@@ -1560,6 +1560,7 @@ async function accettaOrdine(id) {
     const acceptUpdates = {};
     acceptUpdates['ordini/' + id + '/status'] = 'accettato';
     acceptUpdates['ordini/' + id + '/accettatoIl'] = Date.now();
+    acceptUpdates['ordini/' + id + '/statusUpdatedAt'] = Date.now();
     acceptUpdates['ordini/' + id + '/productsTotal'] = subtotale;
     acceptUpdates['ordini/' + id + '/deliveryFee'] = deliveryFee;
     acceptUpdates['ordini/' + id + '/finalTotal'] = finalTotal;
@@ -1747,6 +1748,7 @@ async function updateOrderStatus(id, st, orderType) {
     if (!order) { showToast('❌ Ordine non trovato'); return; }
     const updates = {};
     updates['ordini/' + id + '/status'] = st;
+    updates['ordini/' + id + '/statusUpdatedAt'] = Date.now();
     let legacyWarning = false;
     if (st === 'ready') {
       const readyAt = Date.now();
