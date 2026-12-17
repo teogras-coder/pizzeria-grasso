@@ -105,6 +105,9 @@ body { font-family: 'Montserrat', sans-serif; background: var(--dark); color: va
 .order-id .status-badge.annullato { background: rgba(248,113,113,0.2); color: #f87171; border: 1px solid rgba(248,113,113,0.3); }
 .order-id .status-badge.rifiutato { background: rgba(239,68,68,0.2); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
 .order-id .status-badge.preorder { background: linear-gradient(135deg, var(--gold) 0%, var(--gold-dark) 100%); color: var(--dark); }
+.order-id .status-badge.preorder.domani { background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%); color: white; box-shadow: 0 0 0 2px rgba(251,146,60,0.35); }
+.order-card.preorder-domani { border-left-color: #fb923c; background: rgba(251,146,60,0.08); }
+.preorder-date-domani { color: #fb923c; font-weight: 800; }
 .driver-badge { background: rgba(96,165,250,0.2); color: #60a5fa; padding: 2px 8px; border-radius: 10px; font-size: 0.7rem; margin-left: 8px; display: inline-block; }
 .driver-assign { margin-top: 10px; padding: 10px; border-radius: 10px; background: rgba(0,0,0,0.22); border: 1px solid rgba(212,168,75,0.22); font-size: 0.82rem; color: #d8c7a3; display: flex; flex-direction: column; gap: 6px; }
 .driver-assign-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -129,6 +132,7 @@ body { font-family: 'Montserrat', sans-serif; background: var(--dark); color: va
 .order-reject-message { margin-top: 8px; padding: 8px; background: rgba(239,68,68,0.1); border-radius: 6px; color: #fca5a5; font-size: 0.8rem; border-left: 3px solid #ef4444; }
 .order-reject-message strong { color: #ef4444; }
 .order-preorder-message { margin-top: 8px; padding: 8px; background: rgba(212,168,75,0.1); border-radius: 6px; color: var(--gold); font-size: 0.8rem; border-left: 3px solid var(--gold); }
+.order-preorder-message.domani { background: rgba(251,146,60,0.16); color: #fdba74; border-left-color: #fb923c; font-weight: 700; }
 .btn-accept { background: linear-gradient(180deg, #4ade80 0%, #22c55e 100%); color: #052e16; box-shadow: 0 3px 0 #16a34a; }
 .btn-preparing { background: #fbbf24; color: var(--dark); }
 .btn-ready { background: #4ade80; color: var(--dark); }
@@ -796,6 +800,22 @@ function toLocalISODate(d = new Date()) {
   return `${y}-${m}-${day}`;
 }
 
+function formatPreorderDate(scheduledDate) {
+  const raw = String(scheduledDate || '').trim();
+  const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return { label: raw || '?', fullLabel: raw || '?', shortLabel: raw || '?', cls: '', isFuture: false, isTomorrow: false };
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const giorni = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
+  const mesi = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+  const full = `${giorni[date.getDay()]} ${date.getDate()} ${mesi[date.getMonth()]} ${date.getFullYear()}`;
+  const oggi = toLocalISODate();
+  const domaniDate = new Date(); domaniDate.setDate(domaniDate.getDate() + 1);
+  const domani = toLocalISODate(domaniDate);
+  if (raw === oggi) return { label: `OGGI ${full}`, fullLabel: full, shortLabel: `OGGI ${date.getDate()} ${mesi[date.getMonth()]}`, cls: 'oggi', isFuture: false, isTomorrow: false };
+  if (raw === domani) return { label: `DOMANI ${full}`, fullLabel: full, shortLabel: `DOMANI ${date.getDate()} ${mesi[date.getMonth()]}`, cls: 'domani', isFuture: true, isTomorrow: true };
+  return { label: full, fullLabel: full, shortLabel: `${giorni[date.getDay()]} ${date.getDate()} ${mesi[date.getMonth()]}`, cls: raw > oggi ? 'futuro' : 'passato', isFuture: raw > oggi, isTomorrow: false };
+}
+
 function getOrderItemsSubtotal(items) {
   return (items || []).reduce((sum, i) => {
     if (!i) return sum;
@@ -822,7 +842,7 @@ let notificationSound = null;
 let tempPromoProducts = [];
 let isFirstLoad = true;
 let settingsLoaded = false;
-let accordionState = { consegnati: false, annullati: false, rifiutati: false };
+let accordionState = { consegnati: false, annullati: false, rifiutati: false, preorderFuturi: false };
 let wakeLock = null;
 let notifPermission = 'default';
 let swRegistration = null;
@@ -1454,7 +1474,7 @@ async function trasformaInOrdine(orderId) {
 
 async function trasformaTuttiPreOrdini() {
 const oggi = toLocalISODate();
-const preOrders = Object.values(ordersCache).filter(o => o.status === 'preorder' && (!o.scheduledDate || o.scheduledDate >= oggi));
+const preOrders = Object.values(ordersCache).filter(o => o.status === 'preorder' && (!o.scheduledDate || o.scheduledDate <= oggi));
 if (!preOrders.length) { showToast('❌ Nessun pre-ordine da trasformare'); return; }
 if (!await showConfirm(`✅ Trasformare ${preOrders.length} pre-ordini?`, 'Diventeranno ordini attivi e verranno stampati.')) return;
 let ok = 0, err = 0;
@@ -1636,8 +1656,27 @@ list.innerHTML = '<div class="orders-empty"><i class="fas fa-inbox"></i><p>Nessu
 const titoli = { new: '🆕 Nuovi (in attesa)', accettato: '✅ ACCETTATO', preparing: '🍕 In Preparazione', delayed: '⏰ In Ritardo', ready: '✅ Pronti (ritiro fattorino)', picked: '📦 Ritirati dal fattorino', delivering: '🛵 In Consegna', delivered: '🎉 Consegnati' };
 let html = '';
 
-if (gruppi.preorder.length > 0) {
-html += `<div class="orders-group-title preorder">📅 PRE-ORDINI (${gruppi.preorder.length})</div><div class="orders-grid">${renderOrderCards(gruppi.preorder, 'preorder')}</div>`;
+const oggiPreorder = toLocalISODate();
+const preorderOggi = gruppi.preorder.filter(([, o]) => !o.scheduledDate || o.scheduledDate <= oggiPreorder);
+const preorderFuturi = gruppi.preorder.filter(([, o]) => o.scheduledDate && o.scheduledDate > oggiPreorder)
+  .sort((a, b) => `${a[1].scheduledDate} ${a[1].scheduledTime || ''}`.localeCompare(`${b[1].scheduledDate} ${b[1].scheduledTime || ''}`));
+if (preorderOggi.length > 0) {
+html += `<div class="orders-group-title preorder">📅 PRE-ORDINI DI OGGI (${preorderOggi.length})</div><div class="orders-grid">${renderOrderCards(preorderOggi, 'preorder')}</div>`;
+}
+if (preorderFuturi.length > 0) {
+const futuriPerGiorno = {};
+preorderFuturi.forEach(entry => {
+  const giorno = entry[1].scheduledDate;
+  if (!futuriPerGiorno[giorno]) futuriPerGiorno[giorno] = [];
+  futuriPerGiorno[giorno].push(entry);
+});
+Object.keys(futuriPerGiorno).sort().forEach(giorno => {
+  const chiave = 'preorderFuturi-' + giorno;
+  const etichetta = formatPreorderDate(giorno).fullLabel;
+  html += `<div class="orders-accordion preorder-futuri ${accordionState[chiave] ? 'open' : ''}">
+<div class="orders-accordion-header" onclick="toggleAccordion('${chiave}')"><div class="accordion-left"><span class="icon">📅</span><span>Ordini per ${escapeAttr(etichetta)}</span><span class="count">${futuriPerGiorno[giorno].length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
+<div class="orders-accordion-body"><div class="orders-grid">${renderOrderCards(futuriPerGiorno[giorno], 'preorder')}</div></div></div>`;
+});
 }
 
 ['new', 'accettato', 'preparing', 'delayed', 'ready', 'picked', 'delivering'].forEach(stato => {
@@ -1703,9 +1742,10 @@ const btnWhatsApp = `<button class="btn-secondary" style="background:rgba(37,211
 const deliveryFeeDisplay = o.deliveryFee && o.deliveryFee > 0 ? `<div style="font-size:0.8rem;color:#60a5fa;">🛵 +€${parseFloat(o.deliveryFee).toFixed(2)}</div>` : '';
 
 if (tipo === 'preorder') {
-statusBadge = `<span class="status-badge preorder">📅 PRE-ORDINE</span>`; extraClass = 'preorder';
+const preorderDate = formatPreorderDate(o.scheduledDate);
+statusBadge = `<span class="status-badge preorder ${preorderDate.cls}">📅 PRE-ORDINE · ${escapeAttr(preorderDate.shortLabel)}</span>`; extraClass = 'preorder' + (preorderDate.isTomorrow ? ' preorder-domani' : '');
 ah = `<button class="btn-transform" onclick="trasformaInOrdine('${escapeAttr(id)}')">📅 Trasforma</button>${btnRistampa}<button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">❌ Annulla pre-ordine</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">🗑️ Elimina</button>`;
-motivoMessage = `<div class="order-preorder-message"><strong>📅 PRE-ORDINE:</strong> ${escapeAttr(o.scheduledDate || '?')} alle ${escapeAttr(o.scheduledTime || '?')}</div>`;
+motivoMessage = `<div class="order-preorder-message ${preorderDate.cls}"><strong>📅 PRE-ORDINE:</strong> ${escapeAttr(preorderDate.label)} alle ${escapeAttr(o.scheduledTime || '?')}</div>`;
 } else if (tipo === 'annullati') {
 statusBadge = '<span class="status-badge annullato">🗑️ ANNULLATO</span>'; borderColor = '#f87171'; extraClass = 'annullati';
 ah = `<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">🗑️ Elimina</button>`;
@@ -1730,7 +1770,7 @@ else ah = `${btnRistampa}<span style="color:#4ade80;font-size:0.8rem;">Completat
 return `<div class="order-card ${extraClass}" style="border-left-color:${borderColor};">
 <div class="order-header"><span class="order-id">${escapeAttr(o.orderId || id)} ${statusBadge} ${driverBadge}</span><span class="order-time">${ds} ${ts}</span></div>
 <div class="order-customer">${sanitize(o.customerName || 'N/A')} - ${sanitize(o.customerPhone || 'N/A')}</div>
-<div class="order-details">${o.type === 'delivery' ? '🚚 Consegna' : '📦 Ritiro'}${o.scheduledTime ? ' - ' + escapeAttr(o.scheduledTime) : ''}${o.type === 'delivery' && o.address ? '<br>📍 ' + sanitize(o.address) : ''}${o.notes ? '<br>📝 ' + sanitize(o.notes) : ''}${o.isPreOrder ? '<br>📅 <strong>Pre-ordine:</strong> ' + escapeAttr(o.scheduledDate || '') : ''}</div>
+<div class="order-details">${o.type === 'delivery' ? '🚚 Consegna' : '📦 Ritiro'}${o.scheduledTime ? ' - ' + escapeAttr(o.scheduledTime) : ''}${o.type === 'delivery' && o.address ? '<br>📍 ' + sanitize(o.address) : ''}${o.notes ? '<br>📝 ' + sanitize(o.notes) : ''}${o.isPreOrder ? '<br>📅 <strong>Pre-ordine:</strong> <span class="' + (formatPreorderDate(o.scheduledDate).isTomorrow ? 'preorder-date-domani' : '') + '">' + escapeAttr(formatPreorderDate(o.scheduledDate).label) + '</span>' : ''}</div>
 <div class="order-items">${itemsHtml}</div>
 <div class="order-total"><span>Totale</span><span>€${(parseFloat(o.finalTotal) || 0).toFixed(2)}</span></div>
 ${deliveryFeeDisplay}
