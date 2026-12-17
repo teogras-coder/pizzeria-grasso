@@ -655,7 +655,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <div id="pushOptInBanner" class="install-home-banner">
   <div class="install-home-info">
     <div class="install-home-title">🔔 Attiva le Notifiche</div>
-    <div class="install-home-desc">Ricevi gli avvisi sullo stato del tuo ordine e le promozioni esclusive.</div>
+    <div class="install-home-desc">Ricevi gli avvisi sullo stato del tuo ordine. Le promozioni solo se le accetti apposta.</div>
   </div>
   <div class="install-home-actions">
     <button type="button" class="install-home-btn" onclick="enablePushNotificationsFromUser()">Attiva</button>
@@ -717,7 +717,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <div class="footer-info" id="footerInfo" style="margin-bottom:12px;">Manfredonia • Tel. <span id="footerPhone">0884 660377</span></div>
 <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:15px;margin-bottom:12px;">
 <div class="footer-links" style="margin:0;display:flex;gap:15px;justify-content:center;">
-<a onclick="openPrivacyModal()" data-i18n="privacy_policy">Privacy Policy</a>
+<a onclick="openPrivacyModal()" data-i18n="privacy_policy">Privacy</a>
 </div>
 </div>
 <div class="copyright">© 2026 Antica Pizzeria Grasso</div>
@@ -770,7 +770,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
     <div class="form-group">
       <div class="privacy-checkbox">
         <input type="checkbox" id="profilePrivacyConsent">
-        <label for="profilePrivacyConsent">Ho letto e accetto la <a onclick="openPrivacyModal()">Privacy Policy</a> *</label>
+        <label for="profilePrivacyConsent">Ho letto la <a onclick="openPrivacyModal()">Privacy</a> *</label></div><div class="privacy-checkbox"><input type="checkbox" id="profilePromoConsent" onchange="savePromoChoice()"><label for="profilePromoConsent">Voglio ricevere anche promozioni (facoltativo, revocabile)</label>
       </div>
     </div>
     <button type="button" class="checkout-btn-3d" onclick="saveProfileLogin()">
@@ -813,13 +813,13 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <div class="form-group" id="addressGroup" style="display:none;"><label data-i18n="address_label">Indirizzo di Consegna (Via / Piazza e Civico) *</label><div style="display:flex;gap:8px;"><input type="text" id="customerStreet" placeholder="Via o Piazza" style="flex:3;" oninput="onDeliveryAddressInput()"><input type="text" id="customerNumber" placeholder="N. Civico" style="flex:1;" oninput="onDeliveryAddressInput()"></div><button class="gps-btn" id="gpsBtn" onclick="getGPSLocation()"><i class="fas fa-location-crosshairs"></i> <span data-i18n="use_gps">Rileva Posizione GPS</span></button></div>
 <div class="form-group"><label data-i18n="notes_label">Note per la Cucina o il Fattorino (opzionale)</label><textarea id="customerNotes" rows="2" placeholder="Citofono, scala, piano, impasto ben cotto..." oninput="persistCheckoutCustomerProfile()"></textarea></div>
 <div aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9999px;top:-9999px;"><input type="text" id="honeypot" name="website" autocomplete="off" tabindex="-1"></div>
-<div class="form-group"><div class="privacy-checkbox"><input type="checkbox" id="privacyConsent" required><label for="privacyConsent"><span data-i18n="privacy_accept">Ho letto e accetto la</span> <a onclick="openPrivacyModal()" data-i18n="privacy_policy">Privacy Policy</a> *</label></div></div></div><button class="checkout-btn-3d" id="checkoutBtn" style="display:none;" onclick="confirmAndSendOrder()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_order">Invia Ordine</span></button></div></div>
+<div class="form-group"><div class="privacy-checkbox"><input type="checkbox" id="privacyConsent" required onchange="savePrivacyChoice()"><label for="privacyConsent">Ho letto la <a onclick="openPrivacyModal()">Privacy</a> *</label></div><div class="privacy-checkbox"><input type="checkbox" id="promoConsent" onchange="savePromoChoice()"><label for="promoConsent">Voglio ricevere anche promozioni (facoltativo, revocabile)</label></div></div></div><button class="checkout-btn-3d" id="checkoutBtn" style="display:none;" onclick="confirmAndSendOrder()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_order">Invia Ordine</span></button></div></div>
 
 <div class="modal-3d" id="reviewModal"><div class="modal-content-3d"><div class="modal-header"><h2><i class="fas fa-star"></i> <span data-i18n="leave_review">Lascia una Recensione</span></h2><button class="close-btn-3d" onclick="closeReviewModal()">×</button></div><div class="form-group"><label data-i18n="how_many_stars">Quante stelle? ⭐</label><div class="stars-input" id="starsInput"><span class="star" data-value="1" onclick="selectStar(1)">★</span><span class="star" data-value="2" onclick="selectStar(2)">★</span><span class="star" data-value="3" onclick="selectStar(3)">★</span><span class="star" data-value="4" onclick="selectStar(4)">★</span><span class="star" data-value="5" onclick="selectStar(5)">★</span></div></div><div class="form-group"><label data-i18n="your_name">Nome e Cognome</label><input type="text" id="reviewName" placeholder="Es. Mario Rossi"></div><div class="form-group"><label data-i18n="your_opinion">La tua opinione</label><textarea class="review-textarea" id="reviewText" placeholder="Scrivi qui la tua esperienza con la pizza..."></textarea></div><div class="form-group"><label data-i18n="order_number">Numero Ordine</label><input type="text" id="reviewOrderId" readonly style="opacity:.7;"></div><button class="review-submit-btn" onclick="submitReview()"><i class="fas fa-paper-plane"></i> <span data-i18n="send_review">Invia Recensione</span></button></div></div>
 
-<div class="modal-3d" id="privacyModal"><div class="modal-content-3d"><div class="modal-header"><h2><i class="fas fa-shield-alt"></i> <span data-i18n="privacy_policy">Privacy Policy</span></h2><button class="close-btn-3d" onclick="closePrivacyModal()">×</button></div><div class="privacy-text"><p><strong>Antica Pizzeria Grasso</strong> <span data-i18n="privacy_respect">rispetta la tua privacy.</span></p><h3 data-i18n="what_data">📋 Quali dati raccogliamo</h3><ul><li data-i18n="data_name">Nome e Cognome</li><li data-i18n="data_phone">Numero di Telefono</li><li data-i18n="data_address">Indirizzo di Consegna</li><li data-i18n="data_notes">Note dell'Ordine</li></ul><h3 data-i18n="security">🔒 Sicurezza</h3><p data-i18n="security_text">Dati archiviati su server sicuri (Firebase/Google Cloud) con crittografia.</p><p>Per calcolare distanza, percorso stradale e costo di consegna, indirizzo o coordinate GPS vengono inviati a OpenStreetMap/Nominatim e OSRM solo per questo calcolo.</p><h3 data-i18n="retention">Conservazione</h3><p data-i18n="retention_text">Conserviamo i dati per 24 mesi.</p></div></div></div>
+<div class="modal-3d" id="privacyModal"><div class="modal-content-3d"><div class="modal-header"><h2>Privacy</h2><button class="close-btn-3d" onclick="closePrivacyModal()">×</button></div><div class="privacy-text"><h3>Informativa privacy — Antica Pizzeria Grasso</h3><p><strong>Versione 1.0 — 17 dicembre 2026</strong></p><h3>1. Chi tratta i tuoi dati</h3><p>Il titolare del trattamento è <strong>Grasso Matteo, impresa individuale</strong>, sede in <strong>Via San Francesco 73/A-75, 71043 Manfredonia (FG)</strong>, P. IVA <strong>04186050714</strong>, che gestisce <strong>Antica Pizzeria Grasso</strong>.</p><p>Per richieste privacy: <strong>teogras@gmail.com</strong> — telefono pizzeria <strong>0884 660377</strong>.</p><h3>2. Quali dati trattiamo e perché</h3><h4>Ordini per ritiro o consegna a domicilio</h4><p>Trattiamo nome, telefono, prodotti ordinati, totale, orario, stato dell&#x27;ordine e, per la consegna, indirizzo e note utili (citofono, scala, piano). Se scrivi nelle note informazioni su allergie o intolleranze, le usiamo solo per preparare il tuo ordine in sicurezza. Questi dati servono per ricevere, preparare, consegnare o far ritirare l&#x27;ordine e contattarti se necessario. Base giuridica: esecuzione del contratto e misure precontrattuali su tua richiesta; per le note su allergie, tuo consenso esplicito nel fornirle per la preparazione. Senza nome e telefono non possiamo gestire l&#x27;ordine; senza indirizzo non possiamo consegnare a domicilio.</p><h4>Account ospite o registrato</h4><p>Puoi ordinare come ospite oppure salvare un profilo. L&#x27;app crea un identificativo tecnico dell&#x27;utente (anche anonimo) per collegare l&#x27;ordine a te, mostrarti lo stato in diretta (<strong>live</strong>) e permetterti di annullare l&#x27;ordine prima dell&#x27;accettazione. I dati del profilo salvati sul telefono restano sul tuo dispositivo finché non li cancelli o fai logout.</p><h4>Posizione GPS e distanza</h4><p>Solo se tocchi il pulsante GPS o inserisci l&#x27;indirizzo di consegna, trattiamo coordinate e/o indirizzo per calcolare distanza, percorso stradale, tempo stimato e costo di consegna. Per questo calcolo indirizzo o coordinate sono inviati a <strong>OpenStreetMap/Nominatim</strong> e <strong>OSRM</strong>. Non seguiamo la tua posizione in continuo.</p><h4>Notifiche sullo stato dell&#x27;ordine</h4><p>Se attivi le notifiche, trattiamo un token tecnico del dispositivo per avvisarti su accettazione, ritardo, ordine pronto, consegna e annullamento/rifiuto. Puoi disattivarle dalle impostazioni del telefono/browser; l&#x27;ordine resta visibile nell&#x27;app.</p><h4>Promozioni</h4><p>Le notifiche promozionali sono <strong>separate</strong> da quelle dell&#x27;ordine. Le inviamo solo se spunti la casella facoltativa “Voglio ricevere anche promozioni”. La casella non è pre-spuntata. Puoi revocare in qualsiasi momento dall&#x27;app o scrivendo a teogras@gmail.com; la revoca non blocca le notifiche del tuo ordine.</p><h4>Recensioni</h4><p>Se lasci una recensione trattiamo nome, stelle, testo e codice ordine. Dopo approvazione, nome, stelle e testo possono essere pubblicati nell&#x27;app. Non inserire dati sensibili o di altre persone.</p><h4>Fattorini e stampa comande</h4><p>Per la consegna, il fattorino assegnato vede i dati necessari: nome, telefono, indirizzo, note e posizione se fornita. Prima dell&#x27;assegnazione vede solo dati minimi dell&#x27;ordine, senza nome, telefono e indirizzo. Le comande stampate in pizzeria possono contenere nome, telefono, indirizzo e note: le usiamo solo per preparare/consegnare e le distruggiamo in modo sicuro dopo l&#x27;uso. Se il fattorino apre Google Maps, indirizzo o coordinate sono inviati a <strong>Google</strong> per la navigazione.</p><h3>3. Chi riceve i dati</h3><ul><li>Personale e fattorini autorizzati della pizzeria, solo per l&#x27;ordine assegnato.</li><li><strong>Google Firebase/Google Cloud</strong>: database, autenticazione, notifiche push.</li><li><strong>Vercel</strong>: pubblicazione/hosting dell&#x27;app.</li><li><strong>OpenStreetMap/Nominatim e OSRM</strong>: riconoscimento indirizzo e calcolo percorso/distanza.</li><li><strong>Google Maps</strong>: navigazione del fattorino, se aperta.</li></ul><p>Questi fornitori trattano i dati per fornire il servizio; alcuni possono trattare dati fuori dall&#x27;Unione Europea con le garanzie previste dal GDPR. Non vendiamo i tuoi dati e non li usiamo per pubblicità di terzi.</p><h3>4. Cookie e dati sul dispositivo</h3><p>Usiamo solo cookie e memorizzazione tecnica necessari per carrello, profilo, scelte privacy, notifiche e funzionamento dell&#x27;app. Non usiamo cookie di profilazione pubblicitaria.</p><h3>5. Per quanto tempo conserviamo i dati</h3><ul><li>Ordini completati, annullati o rifiutati: <strong>12 mesi</strong> dalla chiusura, poi cancellazione automatica, salvo obblighi di legge o contestazioni.</li><li>Token notifiche: finché restano attivi e comunque cancellati dopo <strong>12 mesi</strong> senza aggiornamento o se il dispositivo li rende invalidi.</li><li>Consenso promozioni: finché non lo revochi; conserviamo prova della scelta e della revoca per <strong>24 mesi</strong>.</li><li>Recensioni pubblicate: finché restano pubblicate o ne chiedi la rimozione; revisione almeno ogni <strong>24 mesi</strong>.</li><li>Comande stampate: distrutte dopo preparazione/consegna e comunque entro <strong>7 giorni</strong>, salvo contestazione.</li><li>Dati sul tuo telefono: finché non li cancelli, fai logout o rimuovi l&#x27;app.</li></ul><h3>6. I tuoi diritti</h3><p>Puoi chiedere accesso, correzione, cancellazione, limitazione, portabilità e opposizione, e revocare il consenso promozioni, scrivendo a <strong>teogras@gmail.com</strong>. Rispondiamo senza ingiustificato ritardo e comunque entro un mese, salvo proroga prevista dalla legge. Puoi anche proporre reclamo al <strong>Garante per la protezione dei dati personali</strong> (www.garanteprivacy.it).</p><h3>7. Minori</h3><p>L&#x27;app è destinata a persone maggiorenni. Se hai meno di 18 anni, ordina solo con il consenso e la supervisione di un genitore o tutore.</p><h3>8. Sicurezza</h3><p>Usiamo login separati per gestionale e fattorini, regole di accesso che limitano ogni cliente al proprio ordine, connessioni protette e accesso ai dati solo per chi ne ha bisogno. Nessun sistema è sicuro al 100%: se scopri un problema scrivici subito a teogras@gmail.com.</p><h3>9. Modifiche</h3><p>Se cambiamo questa informativa in modo rilevante, aggiorniamo la versione e ti chiediamo di leggerla di nuovo prima del prossimo ordine.</p></div></div></div>
 <div class="toast-3d" id="toast"></div>
-<div id="cookieBanner"><p><span data-i18n="cookie_text">Utilizziamo cookie tecnici.</span> <a onclick="openPrivacyModal()" style="color:var(--gold);cursor:pointer;" data-i18n="privacy_policy">Privacy Policy</a></p><button onclick="acceptCookies()" data-i18n="accept">Accetta</button></div>
+<div id="cookieBanner"><p><span data-i18n="cookie_text">Utilizziamo cookie tecnici.</span> <a onclick="openPrivacyModal()" style="color:var(--gold);cursor:pointer;" data-i18n="privacy_policy">Privacy</a></p><button onclick="acceptCookies()" data-i18n="accept">Accetta</button></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
@@ -832,7 +832,7 @@ closed: "🔴 CHIUSO", open: "🟢 APERTO",
 menu_title: "Il Nostro Menu", quick_access: "Accesso Rapido", call: "Chiama", navigate: "Mappa",
 cart: "Carrello", orders: "Ordini", back_btn: "Torna al Menu", search_placeholder: "Cerca pizza, fritto o bevanda...",
 my_orders: "📦 I Miei Ordini", orders_info: "Visualizzi solo gli ultimi 5 ordini recenti.",
-clear_history: "Cancella Storico Locale", reviews: "⭐ Le Nostre Recensioni", privacy_policy: "Privacy Policy",
+clear_history: "Cancella Storico Locale", reviews: "⭐ Le Nostre Recensioni", privacy_policy: "Privacy",
 your_order: "Il Tuo Ordine", delivery_fee: "Costo fattorino", total: "Totale", delivery_short: "Consegna a domicilio",
 pickup_short: "Ritiro in pizzeria", your_data: "Dati Ordine", time_label: "Orario di", asap: "⚡ Prima possibile",
 choose_time: "🕐 Scegli Orario", select_time: "Seleziona orario desiderato:", select_date: "Seleziona il giorno:",
@@ -857,7 +857,7 @@ order_error: "❌ Errore durante l'invio", history_cleared: "🗑️ Storico can
 no_reviews: "Nessuna recensione.<br>Sii il primo! 🌟", no_orders: "Nessun ordine recente.<br>Fai il tuo primo ordine! 🍕",
 not_available: "❌ Non disponibile", no_products: "Nessun prodotto trovato 🍕",
 closed_now: "⚠️ Siamo chiusi ora, ma puoi prenotare per dopo!", no_delivery: "🚫 Consegna non disponibile",
-no_pickup: "🚫 Ritiro non disponibile", wait_minute: "⏳ Attendi 1 minuto", accept_privacy: "⚠️ Accetta la Privacy Policy",
+no_pickup: "🚫 Ritiro non disponibile", wait_minute: "⏳ Attendi 1 minuto", accept_privacy: "⚠️ Accetta la Privacy",
 fill_name: "⚠️ Inserisci Nome e Cognome", invalid_phone: "❌ Inserisci un numero di telefono valido (almeno 9 cifre)", out_of_range: "❌ Fuori raggio di consegna",
 fill_address: "⚠️ Inserisci Via/Piazza e Civico", min_order: "⚠️ Ordine minimo per consegna: €",
 empty_cart_confirm: "Vuoi svuotare il carrello?", clear_history_confirm: "Cancellare tutto lo storico?",
@@ -1264,7 +1264,7 @@ function openProfileModal(){
   document.getElementById('profileStreet').value=p?.street||'';
   document.getElementById('profileNumber').value=p?.number||'';
   document.getElementById('profileNotes').value=p?.notes||'';
-  document.getElementById('profilePrivacyConsent').checked=Boolean(p?.privacyAccepted || isLogged);
+  applyPrivacyChoices();
   onProfilePhoneInputLive(document.getElementById('profilePhone'));
 
   document.getElementById('profileModal').classList.add('active');
@@ -1299,7 +1299,7 @@ function saveProfileLogin(){
   const street=document.getElementById('profileStreet').value.trim();
   const number=document.getElementById('profileNumber').value.trim();
   const notes=document.getElementById('profileNotes').value.trim();
-  const privacy=document.getElementById('profilePrivacyConsent').checked;
+  const privacy=document.getElementById('profilePrivacyConsent').checked; if(privacy)savePrivacyChoice();
 
   if(!name){showToast(t('fill_name'));document.getElementById('profileName').focus();return;}
   if(!isValidItalianPhone(phone)){
@@ -1316,7 +1316,7 @@ function saveProfileLogin(){
     street,
     number,
     notes,
-    privacyAccepted:true,
+    privacyAccepted:true, privacyVersion:PRIVACY_VERSION, promoConsent:Boolean(promoChoice()?.consent),
     lat:window.customerGPSLat||null,
     lng:window.customerGPSLng||null
   };
@@ -1425,7 +1425,7 @@ function persistCheckoutCustomerProfile(){
       street: streetVal || (orderType==='pickup' ? (prev.street||'') : ''),
       number: numberVal || (orderType==='pickup' ? (prev.number||'') : ''),
       notes: notesVal || prev.notes || '',
-      privacyAccepted: prev.privacyAccepted || Boolean(document.getElementById('privacyConsent')?.checked),
+      privacyAccepted:Boolean(privacyChoice()?.accepted && privacyChoice()?.version===PRIVACY_VERSION), privacyVersion:PRIVACY_VERSION, promoConsent:Boolean(promoChoice()?.consent),
       lat: window.customerGPSLat || prev.lat || null,
       lng: window.customerGPSLng || prev.lng || null
     };
@@ -1446,7 +1446,7 @@ function hydrateCheckoutCustomerProfile(){
     if(p.street && document.getElementById('customerStreet')) document.getElementById('customerStreet').value=p.street;
     if(p.number && document.getElementById('customerNumber')) document.getElementById('customerNumber').value=p.number;
     if(p.notes && document.getElementById('customerNotes')) document.getElementById('customerNotes').value=p.notes;
-    if(p.privacyAccepted && document.getElementById('privacyConsent')) document.getElementById('privacyConsent').checked=true;
+    applyPrivacyChoices();
     if(p.lat && p.lng && !window.customerGPSLat){
       window.customerGPSLat=p.lat;
       window.customerGPSLng=p.lng;
@@ -1494,6 +1494,7 @@ showToast(t('app_updated'));
 
 function startPromoNotifyListener(){
   if(promoNotifyListener)return;
+  if(!promoChoice()?.consent)return;
   promoNotifyListener=db.ref('promotions').on('value',snap=>{
     const promos=snap.val()||{};
     const td=toLocalISODate();
@@ -1522,6 +1523,37 @@ function startPromoNotifyListener(){
       inviaNotificaWeb(titolo,msg,'/icon-clienti-192.png');
     }
   });
+}
+
+
+const PRIVACY_VERSION='1.0-2026-12-17';
+function privacyChoice(){try{return JSON.parse(localStorage.getItem('apg_privacy_choice')||'null')}catch(e){return null}}
+function promoChoice(){try{return JSON.parse(localStorage.getItem('apg_promo_choice')||'null')}catch(e){return null}}
+function applyPrivacyChoices(){
+ const pc=privacyChoice(), pr=promoChoice();
+ const accepted=Boolean(pc && pc.version===PRIVACY_VERSION && pc.accepted);
+ ['privacyConsent','profilePrivacyConsent'].forEach(id=>{const el=document.getElementById(id);if(el)el.checked=accepted});
+ const promo=Boolean(pr && pr.consent);
+ ['promoConsent','profilePromoConsent'].forEach(id=>{const el=document.getElementById(id);if(el)el.checked=promo});
+}
+function savePrivacyChoice(){
+ const el=document.getElementById('privacyConsent')||document.getElementById('profilePrivacyConsent');
+ if(el&&el.checked)localStorage.setItem('apg_privacy_choice',JSON.stringify({version:PRIVACY_VERSION,accepted:true,at:Date.now()}));
+ applyPrivacyChoices(); syncPushConsent();
+}
+async function savePromoChoice(){
+ const el=document.getElementById('promoConsent')||document.getElementById('profilePromoConsent');
+ const consent=Boolean(el&&el.checked);
+ localStorage.setItem('apg_promo_choice',JSON.stringify({consent,version:PRIVACY_VERSION,at:Date.now()}));
+ applyPrivacyChoices(); await syncPushConsent();
+ showToast(consent?'✅ Promozioni attivate':'Promozioni disattivate');
+}
+async function syncPushConsent(){
+ try{
+  const user=firebase.auth().currentUser; if(!user)return;
+  const pr=promoChoice();
+  const snap=await db.ref('pushTokens/'+user.uid).once('value'); if(!snap.exists())return; await db.ref('pushTokens/'+user.uid).update({promoConsent:Boolean(pr&&pr.consent),promoConsentAt:pr?.at||null,privacyVersion:PRIVACY_VERSION,updatedAt:Date.now()});
+ }catch(e){}
 }
 
 function t(key){return(translations[currentLang]&&translations[currentLang][key])||translations.it[key]||key}
@@ -1702,7 +1734,7 @@ setTimeout(()=>{richiediPermessoNotifiche();},2400);
 }
 
 function startFirebaseListeners(){
-startStatusListener();startServicesListener();loadReviewsHome();startOrderStatusTracking();controllaRifiutiCliente();applyPaletteFromFirebase();startPromoNotifyListener();
+applyPrivacyChoices();startStatusListener();startServicesListener();loadReviewsHome();startOrderStatusTracking();controllaRifiutiCliente();applyPaletteFromFirebase();startPromoNotifyListener();
 setTimeout(()=>{loadReviewsPublic();startFestiveEffectListener();},1800);
 }
 
@@ -2461,7 +2493,7 @@ async function syncFcmToken(){
       if(user&&user.uid){
         const syncKey=user.uid+'|'+token;
         if(lastPushSyncKey!==syncKey){
-          await db.ref('pushTokens/'+user.uid).set({token:token,updatedAt:Date.now()})
+          await db.ref('pushTokens/'+user.uid).set({token:token,updatedAt:Date.now(),promoConsent:Boolean(promoChoice()?.consent),promoConsentAt:promoChoice()?.at||null,privacyVersion:PRIVACY_VERSION})
             .then(()=>{lastPushSyncKey=syncKey;})
             .catch(()=>{});
         }
