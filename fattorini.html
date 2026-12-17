@@ -1308,7 +1308,8 @@ url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmo
 } else {
 url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}&travelmode=driving`;
 }
-window.open(url, '_blank');
+// Stessa finestra: su iPhone/PWA il ritorno da Maps con _blank lasciava pagina bianca.
+window.location.href = url;
 }
 
 document.getElementById('pinInput').addEventListener('input', e => {
@@ -1318,6 +1319,10 @@ document.getElementById('pinInput').addEventListener('keypress', e => { if (e.ke
 
 auth.onAuthStateChanged(user => {
 handleAuthState(user);
+});
+
+window.addEventListener('pageshow', (event) => {
+if (event.persisted && currentDriver) { renderOrders(); updatePushBanner(); }
 });
 
 document.addEventListener('visibilitychange', async () => {
