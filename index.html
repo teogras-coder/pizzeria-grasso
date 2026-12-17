@@ -599,7 +599,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 </div>
 
 <div class="confirm-modal-overlay" id="confirmModal"><div class="confirm-modal-box"><p id="confirmModalText"></p><div class="confirm-modal-actions"><button class="confirm-btn-no" id="confirmBtnNo" data-i18n="cancel">Annulla</button><button class="confirm-btn-yes" id="confirmBtnYes" data-i18n="confirm">Conferma</button></div></div></div>
-<div class="modal-rifiuto" id="modalRifiutoOrdine" style="display:none;"><div class="modal-rifiuto-content"><div class="modal-rifiuto-icon">❌</div><h2 data-i18n="order_rejected_title">Ordine Rifiutato</h2><p id="motivoRifiutoModal" data-i18n="order_rejected_default">La pizzeria non può accettare il tuo ordine.</p><button class="btn-ho-capito" onclick="chiudiModalRifiuto()" data-i18n="understood">Ho capito</button></div></div>
+<div class="modal-rifiuto" id="modalRifiutoOrdine" style="display:none;"><div class="modal-rifiuto-content"><div class="modal-rifiuto-icon" id="modalChiusuraIcon">❌</div><h2 id="modalChiusuraTitle">Ordine Rifiutato</h2><p id="motivoRifiutoModal" data-i18n="order_rejected_default">La pizzeria non può accettare il tuo ordine.</p><button class="btn-ho-capito" onclick="chiudiModalRifiuto()" data-i18n="understood">Ho capito</button></div></div>
 
 <div id="bannerRifiuto"><div class="banner-title" data-i18n="order_rejected">❌ Ordine Rifiutato</div><div class="banner-motivo" id="motivoRifiutoText" data-i18n="reject_default_msg">La pizzeria non può accettare il tuo ordine.</div><button class="banner-btn" onclick="chiudiBannerRifiuto()" data-i18n="understood">Ho capito</button></div>
 <div id="offlineBanner" style="display:none;position:fixed;top:0;left:0;right:0;background:#dc2626;color:#fff;text-align:center;padding:10px;font-weight:700;z-index:99998;" data-i18n="offline_msg">⚠️ Sei offline — riconnessione in corso...</div>
@@ -2333,7 +2333,6 @@ updateCartBadge();syncMenuCartSelection();openCart();showToast(t('promo_removed'
 }
 
 function updateLiveTopOverlay(){
-  if(isUserScrolling){pendingDomRefresh=true;return;}
   const overlay=document.getElementById('liveTopOverlay');
   if(!overlay)return;
   try{
@@ -2344,6 +2343,7 @@ function updateLiveTopOverlay(){
       overlay.classList.remove('active');
       return;
     }
+    if(isUserScrolling){pendingDomRefresh=true;return;}
     overlay.classList.add('active');
     const st=active.status||'new';
     const isPickup=(active.type==='pickup');
@@ -2460,7 +2460,7 @@ const prevDelay=x.delayMinutes;const nextDelay=delayMinutes??prevDelay;
 const prevDelayNote=x.delayNote||'';const nextDelayNote=(delayNote===undefined?prevDelayNote:(delayNote||''));
 let finalStatus=ns;if(x.type==='pickup'&&(ns==='picked'||ns==='delivered'))finalStatus='delivered';
 const nextAssignedName=assignedName??x.assignedName;
-const changed=x.status!==finalStatus||(finalStatus==='delayed'&&(prevDelay!==nextDelay||prevDelayNote!==nextDelayNote))||x.assignedName!==nextAssignedName;
+const changed=x.status!==finalStatus||(finalStatus==='delayed'&&(prevDelay!==nextDelay||prevDelayNote!==nextDelayNote))||x.assignedName!==nextAssignedName||((finalStatus==='rifiutato'||finalStatus==='annullato')&&mr&&mr!==(x.motivoRifiuto||x.motivoAnnullamento));
 x.assignedName=nextAssignedName||undefined;if(Array.isArray(remoteItems)&&remoteItems.length){const nd=normalizeOrderItemsDetail(remoteItems);if(JSON.stringify(x.itemsDetail||[])!==JSON.stringify(nd)){x.itemsDetail=nd;ch=true;}}if(remoteTotal!==undefined&&Number(x.total)!==Number(remoteTotal)){x.total=remoteTotal;ch=true;}if(remoteDeliveryFee!==undefined&&Number(x.deliveryFee||0)!==Number(remoteDeliveryFee||0)){x.deliveryFee=remoteDeliveryFee||0;ch=true;}
 if(changed){
 ch=true;x.status=finalStatus;x.delayMinutes=nextDelay;x.delayNote=nextDelayNote;
@@ -2491,11 +2491,11 @@ else if(finalStatus==='delivered'){
 }
 else if(finalStatus==='rifiutato'){
   messaggio=mr||'❌ Il tuo ordine è stato rifiutato dalla pizzeria.';
-  playNotificationSound();if(navigator.vibrate)navigator.vibrate([500,200,500]);mostraModalRifiuto(mr||t('order_rejected_default'));
+  mostraModalChiusura('rifiutato',mr||t('order_rejected_default'),oid);
 }
 else if(finalStatus==='annullato'){
-  messaggio='🗑️ Il tuo ordine è stato annullato.';
-  playNotificationSound();if(navigator.vibrate)navigator.vibrate([300,200,300]);
+  messaggio=mr?`🗑️ Ordine annullato: ${mr}`:'🗑️ Il tuo ordine è stato annullato.';
+  mostraModalChiusura('annullato',mr||'Il tuo ordine è stato annullato.',oid);
 }
 const shouldNotifySystem=
   finalStatus==='accettato'||
@@ -2508,7 +2508,7 @@ if(messaggio&&shouldNotifySystem)inviaNotificaWeb(titolo,messaggio,icona);
 }
 return x;
 });
-if(ch){localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(o));renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();}
+if(ch){localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(o));renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();if(['delivered','rifiutato','annullato'].includes(ns))startOrderStatusTracking();}
 }catch(e){console.log('Errore aggiornamento stato:',e);}
 }
 
@@ -2972,8 +2972,8 @@ if(fresh.status!=='preorder'&&fresh.status!=='new'){
   renderMyOrders();updateLiveTopOverlay();return;
 }
 await db.ref('ordini/'+key).update({status:'annullato',motivoAnnullamento:'Annullato dal cliente',annullatoIl:Date.now()});
-let localOrders=getLocalOrders();localOrders=localOrders.map(o=>o.orderId===orderId?{...o,status:'annullato'}:o);
-localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(localOrders));showToast('✅ Ordine annullato!');renderMyOrders();updateLiveTopOverlay();startOrderStatusTracking();
+let localOrders=getLocalOrders();localOrders=localOrders.map(o=>o.orderId===orderId?{...o,status:'annullato',motivoAnnullamento:'Annullato dal cliente'}:o);
+localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(localOrders));renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();startOrderStatusTracking();mostraModalChiusura('annullato','Hai annullato il tuo ordine.',orderId);
 }catch(e){
   console.error(e);
   if(isPermissionDenied(e)){
@@ -3079,9 +3079,19 @@ l.innerHTML=limited.map(r=>{const starsCount=Math.min(5,Math.max(0,parseInt(r.st
 
 function controllaRifiutiCliente(){
 try{
-const ol=getLocalOrders();if(!ol.length)return;const u=ol[0];if(Date.now()-u.date>24*3600*1000)return;
-if(!isValidFirebaseKey(u.firebaseKey))return;
-db.ref('ordini/'+u.firebaseKey).once('value').then(s=>{const d=s.val();if(d&&d.orderId===u.orderId&&(!d.ownerUid||!currentUser||d.ownerUid===currentUser.uid)&&(d.status==='rifiutato'||d.status==='annullato')){const gc=localStorage.getItem('modalRifiutoMostrato_'+u.orderId);if(!gc){if(d.status==='rifiutato')mostraModalRifiuto(d.motivoRifiuto||t('order_rejected_default'));localStorage.setItem('modalRifiutoMostrato_'+u.orderId,'mostrato')}}}).catch(e=>{});
+const recent=getLocalOrders().filter(u=>u.orderId&&isValidFirebaseKey(u.firebaseKey)&&(Date.now()-u.date<=24*3600*1000));
+recent.forEach(u=>{
+ db.ref('ordini/'+u.firebaseKey).once('value').then(snap=>{
+  const d=snap.val();
+  if(!d||d.orderId!==u.orderId)return;
+  if(d.ownerUid&&currentUser&&d.ownerUid!==currentUser.uid)return;
+  applyRemoteOrderStatus(u,d);
+  if(d.status==='rifiutato'||d.status==='annullato'){
+   mostraModalChiusura(d.status,d.motivoRifiuto||d.motivoAnnullamento,u.orderId);
+   renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();
+  }
+ }).catch(e=>{});
+});
 }catch(e){}
 }
 function playNotificationSound(){try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.setValueAtTime(880,c.currentTime);o.frequency.setValueAtTime(1100,c.currentTime+.1);o.frequency.setValueAtTime(880,c.currentTime+.2);g.gain.setValueAtTime(.3,c.currentTime);g.gain.exponentialRampToValueAtTime(.01,c.currentTime+.4);o.start(c.currentTime);o.stop(c.currentTime+.4)}catch(e){}}
@@ -3106,10 +3116,21 @@ document.body.style.background='var(--dark)';
 if(frame){frame.style.display='block';}
 if(main)main.style.display='block';
 }
-['visibilitychange','pageshow'].forEach(evt=>{window.addEventListener(evt,()=>{if(!document.hidden){fixWhitePage();}},{passive:true});});
+['visibilitychange','pageshow'].forEach(evt=>{window.addEventListener(evt,()=>{if(!document.hidden){fixWhitePage();if(typeof startOrderStatusTracking==='function')startOrderStatusTracking();if(typeof controllaRifiutiCliente==='function')controllaRifiutiCliente();}},{passive:true});});
 
 function showToast(m){const el=document.getElementById('toast');el.textContent=m;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2500)}
-function mostraModalRifiuto(m){const md=document.getElementById('modalRifiutoOrdine'),el=document.getElementById('motivoRifiutoModal');if(el)el.textContent=m||t('order_rejected_default');if(md){md.style.display='flex';playNotificationSound();if(navigator.vibrate)navigator.vibrate([500,200,500])}}
+function mostraModalChiusura(status,motivo,oid){
+ const key=oid?('modalChiusuraMostrato_'+oid+'_'+status):null;
+ if(key&&localStorage.getItem(key))return;
+ const md=document.getElementById('modalRifiutoOrdine'),el=document.getElementById('motivoRifiutoModal'),title=document.getElementById('modalChiusuraTitle'),icon=document.getElementById('modalChiusuraIcon');
+ const rejected=status==='rifiutato';
+ if(icon)icon.textContent=rejected?'❌':'🗑️';
+ if(title)title.textContent=rejected?'Ordine Rifiutato':'Ordine Annullato';
+ if(el)el.textContent=motivo||(rejected?t('order_rejected_default'):'Il tuo ordine è stato annullato.');
+ if(md){md.style.display='flex';playNotificationSound();if(navigator.vibrate)navigator.vibrate([500,200,500]);}
+ if(key)localStorage.setItem(key,'mostrato');
+}
+function mostraModalRifiuto(m,oid){mostraModalChiusura('rifiutato',m,oid)}
 function chiudiModalRifiuto(){const m=document.getElementById('modalRifiutoOrdine');if(m)m.style.display='none'}
 function chiudiBannerRifiuto(){document.getElementById('bannerRifiuto').style.display='none'}
 
