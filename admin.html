@@ -922,6 +922,44 @@ function sanitizeKey(key) { return key.toLowerCase().replace(/[^a-z0-9_]/g, '');
 
 function initNotificationSound() { try { notificationSound = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
 
+const delayExpiryAlerts = {};
+function playDelayExpirySound(expired) {
+  try {
+    initNotificationSound();
+    if (!notificationSound) return;
+    if (notificationSound.state === 'suspended') notificationSound.resume();
+    const notes = expired ? [880,880,1175] : [740,988];
+    notes.forEach((freq,i)=>{
+      const osc=notificationSound.createOscillator(), gain=notificationSound.createGain();
+      osc.connect(gain); gain.connect(notificationSound.destination);
+      osc.frequency.setValueAtTime(freq, notificationSound.currentTime+i*0.22);
+      gain.gain.setValueAtTime(0.35, notificationSound.currentTime+i*0.22);
+      gain.gain.exponentialRampToValueAtTime(0.01, notificationSound.currentTime+i*0.22+0.2);
+      osc.start(notificationSound.currentTime+i*0.22); osc.stop(notificationSound.currentTime+i*0.22+0.22);
+    });
+    if (navigator.vibrate) navigator.vibrate(expired?[200,100,200]:[150]);
+  } catch(e) {}
+}
+function checkDelayExpiryAlerts() {
+  const now=Date.now();
+  Object.entries(ordersCache||{}).forEach(([id,o])=>{
+    if (!o || o.status!=='delayed') return;
+    const until=Number(o.delayUntil)||((Number(o.delayedAt)||0)+(Number(o.delayMinutes)||0)*60000);
+    if (!until) return;
+    const key=id+':'+until, left=until-now;
+    if (left<=120000 && left>0 && !delayExpiryAlerts[key+':soon']) {
+      delayExpiryAlerts[key+':soon']=true; playDelayExpirySound(false);
+      showToast(`⏰ Ritardo in scadenza: ${o.orderId||id} tra circa 2 minuti`);
+    }
+    if (left<=0 && left>-10*60000 && !delayExpiryAlerts[key+':expired']) {
+      delayExpiryAlerts[key+':expired']=true; playDelayExpirySound(true);
+      showToast(`⏰ Ritardo scaduto: ${o.orderId||id}`);
+    }
+  });
+}
+setInterval(checkDelayExpiryAlerts, 15000);
+
+
 function isIosDevice() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
