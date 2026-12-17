@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v18';
+const CACHE_NAME = 'grasso-app-v19';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
@@ -32,7 +32,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => Promise.all(
-        STATIC_ASSETS.map((asset) => cache.add(asset).catch(() => {}))
+        STATIC_ASSETS.map((asset) => cache.add(new Request(asset, { cache: 'reload' })).catch(() => {}))
       ))
       .then(() => self.skipWaiting())
   );
@@ -254,10 +254,12 @@ self.addEventListener('fetch', (event) => {
       return undefined;
     });
 
+    const networkFirst = Promise.race([
+      networkResponse,
+      new Promise((resolve) => setTimeout(() => resolve(null), 3000))
+    ]);
     event.respondWith(
-      cachedNavigation.then((cached) =>
-        cached || networkResponse.then((res) => res || Response.error())
-      )
+      networkFirst.then((res) => res || cachedNavigation.then((cached) => cached || networkResponse.then((late) => late || Response.error())))
     );
     return;
   }
