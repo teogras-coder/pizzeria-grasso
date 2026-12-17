@@ -51,6 +51,10 @@ body { font-family: 'Montserrat', sans-serif; background: var(--dark); color: va
 .login-box h1 { font-family: 'Playfair Display', serif; color: var(--gold); font-size: 2rem; margin-bottom: 10px; }
 .login-box p { color: #8a7a5a; margin-bottom: 30px; }
 .login-box input { width: 100%; padding: 15px; border-radius: 12px; border: 2px solid var(--gold-dark); background: var(--dark); color: var(--gold); font-size: 1.5rem; text-align: center; letter-spacing: 10px; font-weight: 700; margin-bottom: 20px; }
+.login-box input[type="email"], .login-box input[type="password"] { font-size: 1rem; letter-spacing: normal; text-align: left; font-weight: 600; }
+.login-box input[readonly] { opacity: 0.85; }
+.login-box button:disabled { opacity: 0.6; cursor: wait; }
+.login-note { color: #8a7a5a; font-size: 0.8rem; margin-top: 15px; margin-bottom: 0 !important; }
 .login-box button { width: 100%; padding: 15px; border-radius: 12px; border: none; background: linear-gradient(180deg, var(--gold) 0%, var(--gold-dark) 100%); color: var(--dark); font-weight: 700; font-size: 1.1rem; cursor: pointer; box-shadow: 0 5px 0 var(--gold-dark); }
 .login-error { color: #f87171; margin-top: 15px; font-size: 0.9rem; display: none; }
 .app-container { display: none; grid-template-columns: 260px 1fr; min-height: 100vh; width: 100%; max-width: 100%; }
@@ -102,6 +106,12 @@ body { font-family: 'Montserrat', sans-serif; background: var(--dark); color: va
 .order-id .status-badge.rifiutato { background: rgba(239,68,68,0.2); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
 .order-id .status-badge.preorder { background: linear-gradient(135deg, var(--gold) 0%, var(--gold-dark) 100%); color: var(--dark); }
 .driver-badge { background: rgba(96,165,250,0.2); color: #60a5fa; padding: 2px 8px; border-radius: 10px; font-size: 0.7rem; margin-left: 8px; display: inline-block; }
+.driver-assign { margin-top: 10px; padding: 10px; border-radius: 10px; background: rgba(0,0,0,0.22); border: 1px solid rgba(212,168,75,0.22); font-size: 0.82rem; color: #d8c7a3; display: flex; flex-direction: column; gap: 6px; }
+.driver-assign-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.driver-assign-controls select { flex: 2; min-width: 140px; width: auto; padding: 9px; }
+.driver-assign-controls button { flex: 1; min-width: 90px; padding: 10px; border-radius: 8px; border: none; font-weight: 700; font-size: 0.8rem; cursor: pointer; }
+.btn-assign-driver { background: #60a5fa; color: #0b1e33; }
+.btn-release-driver { background: rgba(248,113,113,0.2); color: #f87171; border: 1px solid rgba(248,113,113,0.45) !important; }
 .order-time { color: #8a7a5a; font-size: 0.75rem; }
 .order-customer { color: var(--cream); font-weight: 600; margin-bottom: 5px; }
 .order-details { color: #a08b6d; font-size: 0.85rem; margin-bottom: 10px; line-height: 1.5; }
@@ -314,9 +324,11 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 <img src="https://i.postimg.cc/v8Sfxb5T/IMG-1602.png" alt="Logo Grasso" class="login-logo">
 <h1>🔒 Gestionale</h1>
 <p>Antica Pizzeria Grasso</p>
-<input type="password" id="pinInput" placeholder="••••" maxlength="6" autofocus>
-<button onclick="checkPin()">Accedi</button>
-<div class="login-error" id="loginError">PIN errato. Riprova.</div>
+<input type="email" id="adminEmail" value="teogras@gmail.com" readonly autocomplete="username" aria-label="Email amministratore">
+<input type="password" id="adminPassword" placeholder="Password" autocomplete="current-password" aria-label="Password">
+<button id="adminLoginBtn" onclick="loginAdmin()">Accedi</button>
+<div class="login-error" id="loginError" role="alert"></div>
+<p class="login-note">Accesso riservato: serve l'account con autorizzazione amministratore.</p>
 </div>
 </div>
 <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
@@ -602,18 +614,20 @@ oninput="renderMenu()">
 <div class="section" id="section-drivers">
 <div class="content-header"><h1><i class="fas fa-users"></i> Fattorini</h1></div>
 <div class="card">
+<p style="color:#8a7a5a; font-size:0.9rem; margin-bottom:15px;">Paolo, Matteo, Daniele e Andrea si creano via Raspberry con PIN personale: qui non si vedono PIN, hash o email tecniche. Attiva/Disattiva cambia solo il flag <strong style="color:var(--gold);">drivers/&lt;uid&gt;.active</strong> (disattivando azzera anche il token push); directory, revoca sessioni e reset PIN restano via Raspberry. Assegna, riassegna o rilascia una consegna dalla card dell'ordine.</p>
 <div id="driversList"></div>
-<button class="btn-secondary" onclick="addDriverRow()"><i class="fas fa-plus"></i> Aggiungi</button>
 </div>
-<button class="btn-primary" onclick="saveDrivers()"><i class="fas fa-save"></i> Salva</button>
+<div class="card" style="border: 2px solid var(--gold);">
+<div class="card-title"><i class="fas fa-motorcycle"></i> Pool e claim consegne</div>
+<div id="deliveryPoolSummary"><p style="color:#8a7a5a; font-size:0.9rem;">Caricamento…</p></div>
+</div>
 </div>
 <div class="section" id="section-security">
 <div class="content-header"><h1><i class="fas fa-lock"></i> Sicurezza</h1></div>
 <div class="card">
-<div class="form-group"><label>PIN Attuale</label><input type="password" class="form-input" id="currentPin"></div>
-<div class="form-group"><label>Nuovo PIN</label><input type="password" class="form-input" id="newPin"></div>
-<div class="form-group"><label>Conferma</label><input type="password" class="form-input" id="confirmPin"></div>
-<button class="btn-primary" onclick="changePin()"><i class="fas fa-key"></i> Cambia PIN</button>
+<div class="card-title"><i class="fas fa-user-shield"></i> Account amministratore</div>
+<p style="color:#8a7a5a; font-size:0.9rem; margin-bottom:15px;">Accesso con <strong id="adminAccountInfo" style="color:var(--gold);">teogras@gmail.com</strong>.<br>La password si cambia fuori dal gestionale (Firebase/Raspberry), mai in chat. Nessun PIN amministratore.</p>
+<button class="btn-primary" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Esci dal gestionale</button>
 </div>
 <div class="card" style="border: 2px solid var(--gold);">
 <div class="card-title"><i class="fas fa-bell"></i> Notifiche di Sistema</div>
@@ -734,19 +748,46 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 const storage = firebase.storage();
 
-const authReadyPromise = new Promise(resolve => {
-  firebase.auth().onAuthStateChanged(u => {
-    if (u) { console.log('✅ Admin auth OK'); resolve(u); }
-  });
-  firebase.auth().signInAnonymously().catch(e => {
-    console.error('❌ Admin auth Error:', e);
-    resolve(null);
-  });
-});
-async function ensureAuth() {
-  if (firebase.auth().currentUser) return firebase.auth().currentUser;
-  return await authReadyPromise;
+// --- Accesso amministratore: Firebase Auth (email + password) + claim admin:true ---
+// Nessun PIN amministratore, nessun fallback, nessun flag localStorage come prova:
+// i listener e i dati partono solo dopo la verifica del claim (handleAuthState).
+const ADMIN_EMAIL = 'teogras@gmail.com';
+const EXPECTED_DRIVER_NAMES = ['Paolo', 'Matteo', 'Daniele', 'Andrea'];
+let adminUser = null;
+let adminClaimVerified = false;
+let adminAppStarted = false;
+let adminListenersStarted = false;
+let adminListenerRefs = [];
+let authGeneration = 0;
+let clockIntervalStarted = false;
+
+function requireAdmin() {
+  if (adminClaimVerified && adminUser) return true;
+  showToast('🔒 Accesso amministratore non verificato');
+  return false;
 }
+
+async function verifyAdminClaim(user, forceRefresh) {
+  if (!user || user.isAnonymous) return false;
+  if (String(user.email || '').toLowerCase() !== ADMIN_EMAIL) return false;
+  const tokenResult = await user.getIdTokenResult(!!forceRefresh);
+  return !!(tokenResult && tokenResult.claims && tokenResult.claims.admin === true);
+}
+
+function registerAdminListener(ref, onValue, onError) {
+  ref.on('value', onValue, onError || (e => console.warn('Listener gestionale:', e)));
+  adminListenerRefs.push(ref);
+}
+
+function detachAdminListeners() {
+  adminListenerRefs.forEach(ref => { try { ref.off('value'); } catch (e) {} });
+  adminListenerRefs = [];
+  adminListenersStarted = false;
+}
+
+// La sessione Firebase Auth puo' restare sul telefono: a ogni avvio il claim
+// viene riverificato prima di mostrare il gestionale o avviare i listener.
+setTimeout(() => firebase.auth().onAuthStateChanged(user => { handleAuthState(user); }), 0);
 
 function toLocalISODate(d = new Date()) {
   const y = d.getFullYear();
@@ -766,13 +807,17 @@ function getOrderItemsSubtotal(items) {
 let ordersCache = {};
 let appData = {
 categories: {}, menu: {}, promotions: {},
-settings: { adminPin: "1234", deliveryEnabled: true, pickupEnabled: true, minDeliveryOrder: 15, deliveryBaseFee: 3.00, deliveryExtraFee: 2.00, deliveryMaxRadius: 4, deliveryExtraRadius: 6, festiveEffect: "none", manualStatus: "auto" },
+settings: { deliveryEnabled: true, pickupEnabled: true, minDeliveryOrder: 15, deliveryBaseFee: 3.00, deliveryExtraFee: 2.00, deliveryMaxRadius: 4, deliveryExtraRadius: 6, festiveEffect: "none", manualStatus: "auto" },
 branding: { name: "Antica Pizzeria Grasso", subtitle: "Tradizione", city: "Manfredonia" },
 images: { hero: "", categories: {} }
 };
 let currentReviewFilter = 'all';
 let openCategories = new Set();
 let driversList = {};
+let driverDirectory = {};
+let deliveryPoolCache = {};
+let deliveryClaimsCache = {};
+let pendingDriverSelection = {};
 let notificationSound = null;
 let tempPromoProducts = [];
 let isFirstLoad = true;
@@ -783,7 +828,7 @@ let notifPermission = 'default';
 let swRegistration = null;
 let adminMessaging = null;
 let adminForegroundBound = false;
-let adminPushRegistered = localStorage.getItem('admin_push_registered') === 'true';
+let adminPushRegistered = false; // solo in memoria: vero dopo scrittura riuscita di adminPushTokens/<uid>
 const recentAdminAlertTags = new Map();
 const FCM_VAPID_KEY = "BH5o0UEFcIOyse-Rnhscl4kR9chvlcp7nP9EAn9UEpjYoEEd_ruwhxWkE570LrBVBcidHmmzdMVg8gllk3qP1fY";
 
@@ -891,6 +936,7 @@ function adminPushSupportMessage() {
 }
 
 async function syncAdminPushToken() {
+  if (!adminClaimVerified || !adminUser) return { ok: false, message: 'Accesso amministratore non verificato.' };
   const supportMessage = adminPushSupportMessage();
   if (supportMessage) return { ok: false, message: supportMessage };
   if (Notification.permission !== 'granted') return { ok: false, message: 'Permesso notifiche non concesso.' };
@@ -914,7 +960,7 @@ async function syncAdminPushToken() {
       token = await adminMessaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: swRegistration });
     }
     if (!token) return { ok: false, message: 'Telefono non registrato: riprova tra poco.' };
-    const user = await ensureAuth();
+    const user = adminUser;
     if (!user || !user.uid) return { ok: false, message: 'Accesso Firebase non pronto: riprova.' };
     await db.ref('adminPushTokens/' + user.uid).set({
       token: token,
@@ -923,7 +969,6 @@ async function syncAdminPushToken() {
       standalone: isStandaloneApp()
     });
     adminPushRegistered = true;
-    localStorage.setItem('admin_push_registered', 'true');
     updateNotifStatus();
     return { ok: true };
   } catch (e) {
@@ -978,6 +1023,7 @@ function vibrate(pattern) {
 }
 
 async function requestNotifPermission() {
+  if (!requireAdmin()) return;
   const supportMessage = adminPushSupportMessage();
   if (supportMessage) { showToast('⚠️ ' + supportMessage); updateNotifStatus(); return; }
   const perm = await Notification.requestPermission();
@@ -1075,60 +1121,145 @@ document.getElementById('sidebar').classList.toggle('mobile-active');
 document.getElementById('sidebarOverlay').classList.toggle('active');
 }
 
-async function getStoredAdminPin() {
-  await ensureAuth();
-  const cfgSnap = await db.ref('admin_config/pin').once('value');
-  if (cfgSnap.exists() && cfgSnap.val()) return String(cfgSnap.val());
-  const legacySnap = await db.ref('settings/adminPin').once('value');
-  if (legacySnap.exists() && legacySnap.val()) {
-    const legacyPin = String(legacySnap.val());
-    await db.ref('admin_config/pin').set(legacyPin).catch(() => {});
-    await db.ref('settings/adminPin').remove().catch(() => {});
-    return legacyPin;
-  }
-  return "1234";
+function showLoginError(message) {
+  const el = document.getElementById('loginError');
+  if (el) { el.textContent = message; el.style.display = 'block'; }
+}
+function hideLoginError() {
+  const el = document.getElementById('loginError');
+  if (el) { el.textContent = ''; el.style.display = 'none'; }
+}
+function setLoginBusy(busy) {
+  const btn = document.getElementById('adminLoginBtn');
+  const pw = document.getElementById('adminPassword');
+  if (btn) { btn.disabled = !!busy; btn.textContent = busy ? 'Verifica in corso…' : 'Accedi'; }
+  if (pw) pw.disabled = !!busy;
 }
 
-async function checkPin() {
-const pin = document.getElementById('pinInput').value.trim();
-if (!pin) { showToast('⚠️ Inserisci il PIN'); return; }
-try {
-const storedPin = await getStoredAdminPin();
-if (pin === storedPin) { localStorage.setItem('admin_logged_in', 'true'); enterAdmin(); } 
-else { document.getElementById('loginError').style.display = 'block'; document.getElementById('pinInput').value = ''; }
-} catch(e) { showToast('❌ Errore di connessione'); }
+async function loginAdmin() {
+  const pw = document.getElementById('adminPassword');
+  const password = pw ? pw.value : '';
+  if (!password) { showLoginError('Inserisci la password.'); if (pw) pw.focus(); return; }
+  hideLoginError();
+  setLoginBusy(true);
+  try {
+    // handleAuthState verifica email + claim admin:true prima di entrare.
+    await firebase.auth().signInWithEmailAndPassword(ADMIN_EMAIL, password);
+  } catch (e) {
+    setLoginBusy(false);
+    const code = e && e.code ? e.code : '';
+    if (code === 'auth/too-many-requests') showLoginError('Troppi tentativi: aspetta qualche minuto e riprova.');
+    else if (code === 'auth/network-request-failed') showLoginError('Connessione non riuscita: controlla la rete e riprova.');
+    else showLoginError('Email o password non corretti.');
+    if (pw) { pw.value = ''; pw.focus(); }
+  }
+}
+
+async function handleAuthState(user) {
+  const gen = ++authGeneration;
+  if (!user) { handleSignedOut(); return; }
+  setLoginBusy(true);
+  try {
+    let ok = await verifyAdminClaim(user, false);
+    // Claim appena assegnato: un refresh forzato lo rende visibile senza nuovo login.
+    if (!ok) ok = await verifyAdminClaim(user, true).catch(() => false);
+    if (gen !== authGeneration) return;
+    if (!ok) {
+      adminUser = null;
+      adminClaimVerified = false;
+      showLoginError('Account non autorizzato per il gestionale (autorizzazione amministratore mancante).');
+      await firebase.auth().signOut().catch(() => {});
+      return;
+    }
+    adminUser = user;
+    adminClaimVerified = true;
+    // Pulizia delle vecchie chiavi: non sono piu' una prova di accesso.
+    try { localStorage.removeItem('admin_logged_in'); localStorage.removeItem('admin_push_registered'); } catch (e) {}
+    const pw = document.getElementById('adminPassword');
+    if (pw) pw.value = '';
+    hideLoginError();
+    setLoginBusy(false);
+    enterAdmin();
+  } catch (e) {
+    if (gen !== authGeneration) return;
+    adminUser = null;
+    adminClaimVerified = false;
+    showLoginError('Verifica autorizzazione non riuscita. Controlla la connessione e riprova.');
+    await firebase.auth().signOut().catch(() => {});
+  } finally {
+    if (gen === authGeneration) setLoginBusy(false);
+  }
+}
+
+function handleSignedOut() {
+  detachAdminListeners();
+  adminUser = null;
+  adminClaimVerified = false;
+  adminAppStarted = false;
+  adminPushRegistered = false;
+  isFirstLoad = true;
+  settingsLoaded = false;
+  ordersCache = {};
+  driversList = {};
+  driverDirectory = {};
+  deliveryPoolCache = {};
+  deliveryClaimsCache = {};
+  pendingDriverSelection = {};
+  document.getElementById('mainApp').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'flex';
+  setLoginBusy(false);
+  if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
 }
 
 function enterAdmin() {
-document.getElementById('loginScreen').style.display = 'none';
-document.getElementById('mainApp').style.display = 'grid';
-initNotificationSound(); initApp(); requestWakeLock();
+  if (!adminClaimVerified || !adminUser) return;
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('mainApp').style.display = 'grid';
+  initNotificationSound();
+  initApp();
+  requestWakeLock();
 }
 
 document.addEventListener('visibilitychange', async () => { if (wakeLock !== null && document.visibilityState === 'visible') await requestWakeLock(); });
-window.addEventListener('DOMContentLoaded', () => { if (localStorage.getItem('admin_logged_in') === 'true') enterAdmin(); });
-document.getElementById('pinInput').addEventListener('keypress', e => { if (e.key === 'Enter') checkPin(); });
+document.getElementById('adminPassword').addEventListener('keypress', e => { if (e.key === 'Enter') loginAdmin(); });
 
 async function logout() {
-if (!await showConfirm('Uscire dal gestionale?', 'Dovrai reinserire il PIN per accedere.')) return;
-try {
-  const user = firebase.auth().currentUser;
-  if (user && user.uid) await db.ref('adminPushTokens/' + user.uid).remove();
-} catch(e) {}
-adminPushRegistered = false;
-localStorage.removeItem('admin_push_registered');
-localStorage.removeItem('admin_logged_in');
-document.getElementById('mainApp').style.display = 'none';
-document.getElementById('loginScreen').style.display = 'flex';
-document.getElementById('pinInput').value = ''; document.getElementById('loginError').style.display = 'none';
-if (wakeLock) { wakeLock.release(); wakeLock = null; }
+  if (!await showConfirm('Uscire dal gestionale?', 'Dovrai reinserire la password per accedere. Questo telefono non ricevera\' piu\' le notifiche nuovi ordini finche\' non rientri.')) return;
+  const uid = adminUser ? adminUser.uid : ((firebase.auth().currentUser || {}).uid || null);
+  let tokenRemoved = true;
+  // Prima rimuovi la registrazione push (serve ancora l'auth), poi signOut.
+  if (uid) {
+    try { await db.ref('adminPushTokens/' + uid).remove(); }
+    catch (e) { tokenRemoved = false; console.warn('Rimozione adminPushTokens non riuscita:', e); }
+  }
+  authGeneration++;
+  handleSignedOut();
+  try { await firebase.auth().signOut(); } catch (e) {}
+  const pw = document.getElementById('adminPassword');
+  if (pw) pw.value = '';
+  if (!tokenRemoved) showToast('⚠️ Uscito, ma registrazione notifiche non rimossa: rientra ed esci di nuovo per riprovare.');
+}
+
+function mergeSettings(val) {
+  const merged = { ...appData.settings, ...(val || {}) };
+  delete merged.adminPin; // legacy: mai letto, mai usato, mai riscritto
+  appData.settings = merged;
 }
 
 async function initApp() {
-updateClock(); setInterval(updateClock, 1000);
-await ensureAuth();
-await loadAllData(); setupOptimizedListeners(); renderPalettes(); applyCurrentPalette(); avviaControlloPreOrdini();
-initSystemNotifications().then(() => setTimeout(updateNotifStatus, 800));
+  if (adminAppStarted || !adminClaimVerified || !adminUser) return;
+  adminAppStarted = true;
+  updateClock();
+  if (!clockIntervalStarted) { clockIntervalStarted = true; setInterval(updateClock, 1000); }
+  await loadAllData();
+  setupOptimizedListeners();
+  renderPalettes();
+  renderDrivers();
+  applyCurrentPalette();
+  avviaControlloPreOrdini();
+  initSystemNotifications().then(() => setTimeout(updateNotifStatus, 800));
+  const info = document.getElementById('adminAccountInfo');
+  if (info) info.textContent = ADMIN_EMAIL + ' · autorizzazione amministratore verificata · UID ' + shortUid(adminUser.uid);
 }
 
 function updateClock() {
@@ -1187,25 +1318,29 @@ function toggleQuickService(type) {
 }
 
 async function loadAllData() {
-try {
-const [cats, menu, settings, images, branding, promos, drivers] = await Promise.all([
-db.ref('categories').once('value'), db.ref('menu').once('value'), db.ref('settings').once('value'),
-db.ref('images').once('value'), db.ref('branding').once('value'), db.ref('promotions').once('value'), db.ref('drivers').once('value')
-]);
-if (cats.exists()) { appData.categories = cats.val() || {}; renderCategories(); renderMenu(); populatePromoProductSelect(); }
-if (menu.exists()) { appData.menu = menu.val() || {}; renderMenu(); populatePromoProductSelect(); }
-if (settings.exists()) { appData.settings = { ...appData.settings, ...settings.val() }; loadSettings(); }
-settingsLoaded = true;
-if (images.exists()) {
-  appData.images = images.val() || { hero: "", categories: {} };
-  const heroPrev = document.getElementById('heroPreview');
-  if (heroPrev && appData.images.hero) { heroPrev.src = appData.images.hero; heroPrev.style.display = 'block'; }
-}
-if (branding.exists()) { appData.branding = { ...appData.branding, ...branding.val() }; loadBranding(); }
-if (promos.exists()) { appData.promotions = promos.val() || {}; renderPromotions(); }
-if (drivers.exists()) { driversList = drivers.val() || {}; renderDrivers(driversList); }
-updateGlobalHeaderStatus();
-} catch(e) { showToast('❌ Errore caricamento dati'); }
+  if (!adminClaimVerified) return;
+  const paths = ['categories', 'menu', 'settings', 'images', 'branding', 'promotions', 'drivers', 'driverDirectory'];
+  const results = await Promise.allSettled(paths.map(path => db.ref(path).once('value')));
+  const snap = {};
+  results.forEach((r, i) => {
+    if (r.status === 'fulfilled') snap[paths[i]] = r.value;
+    else console.warn('Caricamento ' + paths[i] + ' non riuscito:', r.reason);
+  });
+  if (snap.categories && snap.categories.exists()) { appData.categories = snap.categories.val() || {}; renderCategories(); renderMenu(); populatePromoProductSelect(); }
+  if (snap.menu && snap.menu.exists()) { appData.menu = snap.menu.val() || {}; renderMenu(); populatePromoProductSelect(); }
+  if (snap.settings && snap.settings.exists()) { mergeSettings(snap.settings.val()); loadSettings(); }
+  settingsLoaded = true;
+  if (snap.images && snap.images.exists()) {
+    appData.images = snap.images.val() || { hero: "", categories: {} };
+    const heroPrev = document.getElementById('heroPreview');
+    if (heroPrev && appData.images.hero) { heroPrev.src = appData.images.hero; heroPrev.style.display = 'block'; }
+  }
+  if (snap.branding && snap.branding.exists()) { appData.branding = { ...appData.branding, ...snap.branding.val() }; loadBranding(); }
+  if (snap.promotions && snap.promotions.exists()) { appData.promotions = snap.promotions.val() || {}; renderPromotions(); }
+  if (snap.drivers) driversList = snap.drivers.val() || {};
+  if (snap.driverDirectory) driverDirectory = snap.driverDirectory.val() || {};
+  renderDrivers();
+  updateGlobalHeaderStatus();
 }
 
 function calcolaDistanza(lat1, lon1, lat2, lon2) {
@@ -1243,6 +1378,7 @@ function calcolaCostoConsegna(order) {
 }
 
 async function trasformaInOrdine(orderId) {
+  if (!adminClaimVerified) return;
   const order = ordersCache[orderId];
   if (!order || order.status !== 'preorder') return;
   let deliveryFee = 0;
@@ -1268,6 +1404,7 @@ async function trasformaInOrdine(orderId) {
   });
 
   if (!txResult.committed) return;
+  await db.ref().update({ ['deliveryPool/' + orderId]: null, ['deliveryClaims/' + orderId]: null }).catch(() => {});
   order.status = 'new'; order.isPreOrder = false; order.deliveryFee = deliveryFee; order.finalTotal = finalTotal;
   showToast(`✅ Pre-ordine ${order.orderId} trasformato!`); 
   renderOrders(ordersCache); notifyClients();
@@ -1330,7 +1467,7 @@ function isPizzeriaOpenNow(now = new Date()) {
 
 let preorderCheckInFlight = false;
 async function controllaPreOrdiniDaTrasformare() {
-  if (!settingsLoaded || preorderCheckInFlight) return;
+  if (!adminClaimVerified || !settingsLoaded || preorderCheckInFlight) return;
   const now = new Date();
   const activeRange = getActiveOpeningRange(now);
   if (!activeRange) return;
@@ -1367,6 +1504,7 @@ function avviaControlloPreOrdini() {
 }
 
 async function accettaOrdine(id) {
+    if (!requireAdmin()) return;
     if (!await showConfirm('✅ Accettare questo ordine?', 'Il cliente vedrà l\'aggiornamento.')) return;
     const order = ordersCache[id];
     if (!order) return;
@@ -1377,7 +1515,15 @@ async function accettaOrdine(id) {
         deliveryFee = calcolaCostoConsegna(order);
         finalTotal = subtotale + deliveryFee;
     }
-    await db.ref('ordini/' + id).update({ status: 'accettato', accettatoIl: Date.now(), productsTotal: subtotale, deliveryFee: deliveryFee, finalTotal: finalTotal });
+    const acceptUpdates = {};
+    acceptUpdates['ordini/' + id + '/status'] = 'accettato';
+    acceptUpdates['ordini/' + id + '/accettatoIl'] = Date.now();
+    acceptUpdates['ordini/' + id + '/productsTotal'] = subtotale;
+    acceptUpdates['ordini/' + id + '/deliveryFee'] = deliveryFee;
+    acceptUpdates['ordini/' + id + '/finalTotal'] = finalTotal;
+    const acceptClaim = deliveryClaimsCache[id];
+    acceptUpdates['deliveryPool/' + id] = (order.type === 'delivery' && !order.assignedDriverUid && !order.assignedDriver && !(acceptClaim && acceptClaim.uid)) ? buildDeliveryPoolEntry({ ...order, status: 'accettato', finalTotal: finalTotal }) : null;
+    await db.ref().update(acceptUpdates);
     order.status = 'accettato';
     order.productsTotal = subtotale;
     order.deliveryFee = deliveryFee;
@@ -1479,7 +1625,9 @@ return ordersList.map(([id, o]) => {
 const dt = new Date(o.timestamp || 0);
 const ts = dt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 const ds = dt.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
-const driverBadge = o.assignedName ? `<span class="driver-badge">${sanitize(o.assignedName)}</span>` : '';
+const claimForBadge = (deliveryClaimsCache[id] && deliveryClaimsCache[id].uid) ? deliveryClaimsCache[id] : null;
+const badgeName = o.assignedName || (o.assignedDriverUid ? getDriverNameByUid(o.assignedDriverUid) : '') || (claimForBadge ? getDriverNameByUid(claimForBadge.uid) : '');
+const driverBadge = badgeName ? `<span class="driver-badge">🛵 ${escapeAttr(badgeName)}</span>` : (o.assignedDriver ? '<span class="driver-badge">🛵 Fattorino (legacy)</span>' : (claimForBadge ? '<span class="driver-badge">🛵 Presa in carico</span>' : ''));
 let statusBadge = '', borderColor = 'var(--gold)', extraClass = '', motivoMessage = '', ah = '';
 
 let itemsHtml = '';
@@ -1543,40 +1691,104 @@ return `<div class="order-card ${extraClass}" style="border-left-color:${borderC
 <div class="order-items">${itemsHtml}</div>
 <div class="order-total"><span>Totale</span><span>€${(parseFloat(o.finalTotal) || 0).toFixed(2)}</span></div>
 ${deliveryFeeDisplay}
-<div class="order-actions">${ah}</div>${motivoMessage}</div>`;
+<div class="order-actions">${ah}</div>${renderDriverAssignment(id, o)}${motivoMessage}</div>`;
 }).join('');
 }
 
 function toggleAccordion(tipo) { accordionState[tipo] = !accordionState[tipo]; renderOrders(ordersCache); }
-function updateOrderStatus(id, st, orderType) {
-if (st === 'delivered' && orderType !== 'pickup') { showToast('Solo il fattorino può confermare la consegna!'); return; }
-db.ref('ordini/' + id + '/status').set(st); showToast('✅ Aggiornato a: ' + st); notifyClients();
+async function updateOrderStatus(id, st, orderType) {
+  if (!requireAdmin()) return;
+  if (st === 'delivered' && orderType !== 'pickup') { showToast('Solo il fattorino può confermare la consegna!'); return; }
+  try {
+    const snap = await db.ref('ordini/' + id).once('value');
+    const order = snap.val();
+    if (!order) { showToast('❌ Ordine non trovato'); return; }
+    const updates = {};
+    updates['ordini/' + id + '/status'] = st;
+    let legacyWarning = false;
+    if (st === 'ready') {
+      const readyAt = Date.now();
+      updates['ordini/' + id + '/readyAt'] = readyAt;
+      const claim = deliveryClaimsCache[id];
+      if (order.type === 'delivery' && !order.assignedDriverUid && !order.assignedDriver && !(claim && claim.uid)) {
+        updates['deliveryPool/' + id] = buildDeliveryPoolEntry({ ...order, status: 'ready' }, readyAt);
+      } else {
+        updates['deliveryPool/' + id] = null;
+        if (order.type === 'delivery' && order.assignedDriver && !order.assignedDriverUid) legacyWarning = true;
+      }
+      if (order.assignedDriverUid || order.type !== 'delivery') updates['deliveryClaims/' + id] = null;
+    } else if (['new','accettato','preparing','delayed'].includes(st)) {
+      const claim = deliveryClaimsCache[id];
+      updates['deliveryPool/' + id] = (order.type === 'delivery' && !order.assignedDriverUid && !order.assignedDriver && !(claim && claim.uid)) ? buildDeliveryPoolEntry({ ...order, status: st }) : null;
+    } else {
+      updates['deliveryPool/' + id] = null;
+      if (['delivered', 'annullato', 'rifiutato'].includes(st)) updates['deliveryClaims/' + id] = null;
+    }
+    await db.ref().update(updates);
+    showToast(legacyWarning ? '✅ Pronto: assegnazione legacy da migrare, non messo nel pool' : '✅ Aggiornato a: ' + st);
+    notifyClients();
+  } catch (e) { showToast('❌ ' + e.message); }
 }
 async function setOrderDelayed(id) {
-const val = await showPrompt('Imposta ritardo', 'Minuti (1–180):', 'Es: 15', '15');
-if (val === null) return;
-const m = parseInt(val, 10);
-if (!Number.isInteger(m) || m <= 0 || m > 180) { showToast('⚠️ Valore non valido'); return; }
-const nota = await showPrompt('Nota per il cliente (facoltativa)', 'Lascia vuoto o premi Annulla per nessuna nota:', 'Es: Scusa, forno pieno, arriviamo tra poco', '');
-const delayNote = (nota === null ? '' : String(nota).trim().slice(0, 200));
-await db.ref('ordini/' + id).update({ status: 'delayed', delayMinutes: m, delayNote: delayNote, delayedAt: Date.now(), delayUntil: Date.now() + (m * 60000) });
-showToast(delayNote ? `⏰ Ritardo: ${m} min con nota` : `⏰ Ritardo: ${m} min`); notifyClients();
+  if (!requireAdmin()) return;
+  const val = await showPrompt('Imposta ritardo', 'Minuti (1–180):', 'Es: 15', '15');
+  if (val === null) return;
+  const m = parseInt(val, 10);
+  if (!Number.isInteger(m) || m <= 0 || m > 180) { showToast('⚠️ Valore non valido'); return; }
+  const nota = await showPrompt('Nota per il cliente (facoltativa)', 'Lascia vuoto o premi Annulla per nessuna nota:', 'Es: Scusa, forno pieno, arriviamo tra poco', '');
+  const delayNote = (nota === null ? '' : String(nota).trim().slice(0, 200));
+  const updates = {};
+  updates['ordini/' + id + '/status'] = 'delayed';
+  updates['ordini/' + id + '/delayMinutes'] = m;
+  updates['ordini/' + id + '/delayNote'] = delayNote;
+  updates['ordini/' + id + '/delayedAt'] = Date.now();
+  updates['ordini/' + id + '/delayUntil'] = Date.now() + (m * 60000);
+  const delayOrder = ordersCache[id] || {}; const delayClaim = deliveryClaimsCache[id];
+  updates['deliveryPool/' + id] = (delayOrder.type === 'delivery' && !delayOrder.assignedDriverUid && !delayOrder.assignedDriver && !(delayClaim && delayClaim.uid)) ? buildDeliveryPoolEntry({ ...delayOrder, status: 'delayed', delayMinutes: m }) : null;
+  await db.ref().update(updates);
+  showToast(delayNote ? `⏰ Ritardo: ${m} min con nota` : `⏰ Ritardo: ${m} min`);
+  notifyClients();
 }
+
 async function rifiutaOrdine(id) {
-const mot = await showPrompt('Rifiuta Ordine', 'Motivo:', 'Es: Troppi ordini', 'Troppi ordini');
-if (mot === null || !mot.trim()) return;
-db.ref('ordini/' + id).update({ status: 'rifiutato', motivoRifiuto: sanitize(mot), timestampRifiuto: Date.now(), stampato: true }).then(() => {
-showToast('❌ Ordine rifiutato'); renderOrders(ordersCache); notifyClients();
-});
+  if (!requireAdmin()) return;
+  const mot = await showPrompt('Rifiuta Ordine', 'Motivo:', 'Es: Troppi ordini', 'Troppi ordini');
+  if (mot === null || !mot.trim()) return;
+  const updates = {};
+  updates['ordini/' + id + '/status'] = 'rifiutato';
+  updates['ordini/' + id + '/motivoRifiuto'] = sanitize(mot);
+  updates['ordini/' + id + '/timestampRifiuto'] = Date.now();
+  updates['ordini/' + id + '/stampato'] = true;
+  updates['deliveryPool/' + id] = null;
+  updates['deliveryClaims/' + id] = null;
+  try {
+    await db.ref().update(updates);
+    showToast('❌ Ordine rifiutato');
+    renderOrders(ordersCache);
+    notifyClients();
+  } catch (e) { showToast('❌ ' + e.message); }
 }
 async function deleteOrder(id) {
-if (!await showConfirm('Eliminare Ordine?', 'Azione irreversibile.')) return;
-delete ordersCache[id]; renderOrders(ordersCache);
-try { await db.ref('ordini/' + id).remove(); await db.ref('comande_stampate/' + id).remove(); showToast('🗑️ Eliminato'); } catch(e) { showToast('❌ Errore'); }
+  if (!requireAdmin()) return;
+  if (!await showConfirm('Eliminare Ordine?', 'Azione irreversibile.')) return;
+  const updates = {};
+  updates['ordini/' + id] = null;
+  updates['comande_stampate/' + id] = null;
+  updates['deliveryPool/' + id] = null;
+  updates['deliveryClaims/' + id] = null;
+  try {
+    await db.ref().update(updates);
+    delete ordersCache[id];
+    delete pendingDriverSelection[id];
+    renderOrders(ordersCache);
+    showToast('🗑️ Eliminato');
+  } catch (e) { showToast('❌ Errore'); }
 }
 
 function setupOptimizedListeners() {
-db.ref('ordini').orderByChild('timestamp').limitToLast(50).on('value', snap => {
+if (!adminClaimVerified || adminListenersStarted) return;
+adminListenersStarted = true;
+registerAdminListener(db.ref('ordini').orderByChild('timestamp').limitToLast(50), snap => {
 const newOrders = {}, changed = [], added = [];
 snap.forEach(c => {
 const o = { id: c.key, ...c.val() }; newOrders[c.key] = o;
@@ -1629,17 +1841,21 @@ isFirstLoad = false;
 renderOrders(ordersCache);
 controllaPreOrdiniDaTrasformare();
 });
-db.ref('recensioni').orderByChild('timestamp').limitToLast(50).on('value', s => loadReviews(s));
-db.ref('settings').on('value', s => { if (s.exists()) { appData.settings = { ...appData.settings, ...s.val() }; settingsLoaded = true; loadSettings(); applyCurrentPalette(); updateGlobalHeaderStatus(); controllaPreOrdiniDaTrasformare(); } });
+registerAdminListener(db.ref('recensioni').orderByChild('timestamp').limitToLast(50), s => loadReviews(s));
+registerAdminListener(db.ref('drivers'), s => { driversList = s.val() || {}; renderDrivers(); if (Object.keys(ordersCache).length) renderOrders(ordersCache); });
+registerAdminListener(db.ref('driverDirectory'), s => { driverDirectory = s.val() || {}; renderDrivers(); if (Object.keys(ordersCache).length) renderOrders(ordersCache); }, e => { console.warn('driverDirectory non leggibile:', e); showToast('⚠️ Directory fattorini non leggibile'); });
+registerAdminListener(db.ref('deliveryPool'), s => { deliveryPoolCache = s.val() || {}; renderDeliveryPoolSummary(); if (Object.keys(ordersCache).length) renderOrders(ordersCache); }, e => console.warn('deliveryPool non leggibile:', e));
+registerAdminListener(db.ref('deliveryClaims'), s => { deliveryClaimsCache = s.val() || {}; renderDeliveryPoolSummary(); if (Object.keys(ordersCache).length) renderOrders(ordersCache); }, e => console.warn('deliveryClaims non leggibile:', e));
+registerAdminListener(db.ref('settings'), s => { if (s.exists()) { mergeSettings(s.val()); settingsLoaded = true; loadSettings(); applyCurrentPalette(); updateGlobalHeaderStatus(); controllaPreOrdiniDaTrasformare(); } });
 setupPushListeners();
 }
 
 function setupPushListeners() {
-  db.ref('pushStats/subscribedCount').on('value', snap => {
+  registerAdminListener(db.ref('pushStats/subscribedCount'), snap => {
     const el = document.getElementById('pushSubscribedCount');
     if (el) el.textContent = Number(snap.val() || 0);
   });
-  db.ref('pushCampaigns').orderByChild('createdAt').limitToLast(5).on('value', snap => {
+  registerAdminListener(db.ref('pushCampaigns').orderByChild('createdAt').limitToLast(5), snap => {
     const listEl = document.getElementById('pushCampaignsHistory');
     if (!listEl) return;
     const rows = [];
@@ -1675,6 +1891,7 @@ function setupPushListeners() {
 }
 
 async function sendPushCampaign() {
+  if (!requireAdmin()) return;
   const titleEl = document.getElementById('pushCampTitle');
   const bodyEl = document.getElementById('pushCampBody');
   const btn = document.getElementById('sendPushCampBtn');
@@ -1702,6 +1919,7 @@ async function sendPushCampaign() {
 }
 
 async function clearOldOrders() {
+if (!requireAdmin()) return;
 const sc = await showPuliziaOrdini(); if (!sc) return; showToast('🧹 Pulizia...');
 try {
 const snap = await db.ref('ordini').once('value');
@@ -1717,7 +1935,7 @@ else if (sc === 'preorder') del = o.status === 'preorder';
 else if (sc === 'vecchi') del = (o.timestamp || 0) < (Date.now() - 5184000000);
 else if (sc === 'completati') del = ['delivered', 'rifiutato', 'annullato'].includes(o.status);
 if (del) {
-  tasks.push(ch.ref.remove(), db.ref('comande_stampate/' + ch.key).remove());
+  tasks.push(ch.ref.remove(), db.ref('comande_stampate/' + ch.key).remove(), db.ref('deliveryPool/' + ch.key).remove(), db.ref('deliveryClaims/' + ch.key).remove());
   c++;
 }
 });
@@ -2055,52 +2273,262 @@ appData.settings.manualStatus=n; db.ref('settings/manualStatus').set(n).then(()=
 function toggleDay(el) { el.classList.toggle('active'); }
 function saveHours() { db.ref('settings').update({ hours:sanitize(document.getElementById('hoursInput').value), specialClosures:sanitize(document.getElementById('specialClosures').value), manualStatus:document.getElementById('manualStatusToggle').classList.contains('on')?'open':document.getElementById('manualStatusToggle').classList.contains('closed')?'closed':'auto', openDays:Array.from(document.querySelectorAll('.day-btn.active')).map(e=>e.dataset.day).join(',') }).then(()=>{ showToast('✅ Salvato'); updateGlobalHeaderStatus(); notifyClients(); }); }
 
-function renderDrivers(data) {
-driversList = data || {}; const l = document.getElementById('driversList');
-l.innerHTML = Object.entries(driversList).filter(([k])=>!k.endsWith('_phone')&&!k.endsWith('_fcmToken')).map(([p,n]) => `<div class="driver-row" data-pin="${escapeAttr(p)}" style="background:rgba(0,0,0,0.2); padding:12px; border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-<input type="text" class="driver-name" value="${escapeAttr(n)}" placeholder="Nome" style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);">
-<input type="text" class="driver-pin" value="${escapeAttr(p)}" placeholder="PIN" maxlength="6" style="flex:1; min-width:80px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);">
-<input type="tel" class="driver-phone" placeholder="📱 +39..." style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);" value="${escapeAttr(driversList[p+'_phone']||'')}">
-<button class="btn-whatsapp" onclick="sendWhatsAppToDriver('${escapeAttr(p)}')"><i class="fab fa-whatsapp"></i> WhatsApp</button>
-<button class="btn-delete" onclick="this.parentElement.remove()" style="background:#f87171; color:white; border:none; width:32px; height:32px; border-radius:50%; cursor:pointer;"><i class="fas fa-times"></i></button></div>`).join('');
-}
-function addDriverRow() { const r=document.createElement('div'); r.className='driver-row'; r.style.cssText='background:rgba(0,0,0,0.2); padding:12px; border-radius:10px; margin-bottom:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;'; r.innerHTML='<input type="text" class="driver-name" placeholder="Nome" style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);"><input type="text" class="driver-pin" placeholder="PIN" maxlength="6" style="flex:1; min-width:80px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);"><input type="tel" class="driver-phone" placeholder="📱 +39..." style="flex:2; min-width:150px; padding:8px; border-radius:6px; border:1px solid var(--gold-dark); background:var(--card); color:var(--cream);"><button class="btn-whatsapp" onclick="sendWhatsAppToDriver(this.parentElement.dataset.pin)"><i class="fab fa-whatsapp"></i> WhatsApp</button><button class="btn-delete" onclick="this.parentElement.remove()" style="background:#f87171; color:white; border:none; width:32px; height:32px; border-radius:50%; cursor:pointer;"><i class="fas fa-times"></i></button>'; document.getElementById('driversList').appendChild(r); }
-function sendWhatsAppToDriver(pin) {
-const r = document.querySelector(`.driver-row[data-pin="${pin}"]`); if(!r) return; const ph = r.querySelector('.driver-phone').value.trim().replace(/\D/g,''), nm = r.querySelector('.driver-name').value.trim();
-if (!ph || ph.length < 10) { showToast('⚠️ Numero non valido'); return; }
-db.ref('drivers/'+pin+'_phone').set(ph);
-const url = `https://wa.me/${ph.startsWith('39')?ph:'39'+ph}?text=${encodeURIComponent(`🍕 *Antica Pizzeria Grasso*\nCiao ${nm||'Fattorino'}!\nC'è un nuovo ordine disponibile.\nApri l'app per accettare! 🛵`)}`;
-openExternalUrl(url);
-showToast('📱 WhatsApp...');
-}
-async function saveDrivers() {
-const dl = {}; let err = false; const pins = new Set(); const ap = await getStoredAdminPin().catch(() => appData.settings.adminPin || "1234");
-document.querySelectorAll('.driver-row').forEach(r => {
-const n = sanitize(r.querySelector('.driver-name').value), p = r.querySelector('.driver-pin').value.trim(), ph = r.querySelector('.driver-phone').value.trim();
-if (!n || !p) { showToast('⚠️ Compila nome/PIN'); err = true; return; }
-if (!/^\d{4,6}$/.test(p)) { showToast('⚠️ PIN 4-6 cifre'); err = true; return; }
-if (pins.has(p)) { showToast('⚠️ PIN duplicato: ' + p); err = true; return; }
-if (p === ap) { showToast('⚠️ PIN uguale ad admin'); err = true; return; }
-pins.add(p); dl[p] = n; if (ph) dl[p + '_phone'] = ph;
-if (driversList[p + '_fcmToken']) dl[p + '_fcmToken'] = driversList[p + '_fcmToken'];
-});
-if (err || !Object.keys(dl).length) { if(!err) showToast('⚠️ Aggiungi 1 fattorino'); return; }
-db.ref('drivers').set(dl).then(() => { showToast('✅ Salvati'); driversList = dl; notifyClients(); }).catch(e => showToast('❌ ' + e.message));
+// --- Fattorini: drivers/<uid> + driverDirectory/<uid> (solo nome/attivo) ---
+// Creazione, reset PIN e disattivazione completa (directory + revoca sessioni)
+// restano via Raspberry. Qui: vista nome/stato/UID abbreviato, flag attivo,
+// assegnazione/riassegnazione/rilascio con UID. Nessun PIN/hash/email in UI.
+function isPlainObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function shortUid(uid) { return uid ? String(uid).slice(0, 6) + '…' : ''; }
+function formatTime(ts) {
+  const d = new Date(ts);
+  return isNaN(d.getTime()) ? '' : d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 }
 
-async function changePin() {
-const cp = document.getElementById('currentPin').value, np = document.getElementById('newPin').value.trim(), cf = document.getElementById('confirmPin').value;
-if (!cp || !np || !cf) { showToast("⚠️ Compila i campi"); return; }
-if (np !== cf) { showToast("❌ PIN diversi"); return; }
-if (!/^\d{4,}$/.test(np)) { showToast("⚠️ Minimo 4 cifre"); return; }
-try {
-const cur = await getStoredAdminPin();
-if (cp !== cur) { showToast("❌ PIN attuale errato"); return; }
-await db.ref('admin_config/pin').set(np);
-await db.ref('settings/adminPin').remove().catch(() => {});
-appData.settings.adminPin = np; showToast("✅ PIN cambiato");
-document.getElementById('currentPin').value = ''; document.getElementById('newPin').value = ''; document.getElementById('confirmPin').value = '';
-} catch(e) { showToast('❌ ' + e.message); }
+function getDriverEntries() {
+  const uids = new Set([...Object.keys(driversList || {}), ...Object.keys(driverDirectory || {})]);
+  const entries = [];
+  uids.forEach(uid => {
+    const profile = isPlainObject(driversList[uid]) ? driversList[uid] : null;
+    const directory = isPlainObject(driverDirectory[uid]) ? driverDirectory[uid] : null;
+    // Chiavi legacy (vecchio sistema): mai mostrate, mai usate come identita'.
+    if (!profile && !directory) return;
+    entries.push({
+      uid: uid,
+      name: String((profile && profile.name) || (directory && directory.name) || 'Fattorino'),
+      profileActive: !!(profile && profile.active === true),
+      directoryActive: !!(directory && directory.active === true),
+      hasProfile: !!profile,
+      hasDirectory: !!directory
+    });
+  });
+  entries.sort((a, b) => a.name.localeCompare(b.name, 'it'));
+  return entries;
+}
+function getActiveDriverEntries() {
+  return getDriverEntries().filter(e => e.profileActive && e.directoryActive);
+}
+function getDriverNameByUid(uid) {
+  const entry = getDriverEntries().find(e => e.uid === uid);
+  return entry ? entry.name : '';
+}
+function countLegacyDriverKeys() {
+  return Object.keys(driversList || {}).filter(k => !isPlainObject(driversList[k])).length;
+}
+
+function renderDrivers() {
+  const l = document.getElementById('driversList');
+  if (!l) return;
+  const entries = getDriverEntries();
+  let html = '';
+  if (!entries.length) {
+    html += '<p style="color:#8a7a5a; font-size:0.9rem;">Nessun fattorino nuovo trovato. Paolo, Matteo, Daniele e Andrea vanno creati via Raspberry.</p>';
+  }
+  html += entries.map(e => {
+    const fullyActive = e.profileActive && e.directoryActive;
+    const status = fullyActive
+      ? '<span style="color:#4ade80; font-weight:700;">● Attivo</span>'
+      : '<span style="color:#fbbf24; font-weight:700;">● Non attivo</span>';
+    let detail = 'UID ' + shortUid(e.uid);
+    if (!e.hasProfile) detail += ' · profilo drivers mancante';
+    else if (!e.hasDirectory) detail += ' · directory mancante';
+    else if (e.profileActive !== e.directoryActive) detail += ' · flag non allineati (drivers ' + (e.profileActive ? 'attivo' : 'disattivo') + ', directory ' + (e.directoryActive ? 'attiva' : 'disattiva') + ')';
+    const toggle = e.hasProfile
+      ? `<button class="btn-secondary" onclick="toggleDriverActiveFlag('${escapeAttr(e.uid)}', ${e.profileActive ? 'false' : 'true'})">${e.profileActive ? 'Disattiva (flag)' : 'Attiva (flag)'}</button>`
+      : '<span style="color:#8a7a5a; font-size:0.8rem;">Profilo da creare via Raspberry</span>';
+    return `<div class="driver-row" style="flex-wrap:wrap;">
+<div style="flex:2; min-width:160px;"><strong>${escapeAttr(e.name)}</strong><div style="color:#8a7a5a; font-size:0.78rem;">${escapeAttr(detail)}</div></div>
+${status}
+${toggle}
+</div>`;
+  }).join('');
+  const present = new Set(entries.map(e => e.name.trim().toLowerCase()));
+  const missing = EXPECTED_DRIVER_NAMES.filter(n => !present.has(n.toLowerCase()));
+  if (missing.length && entries.length) {
+    html += `<p style="color:#8a7a5a; font-size:0.85rem; margin-top:10px;">Da creare via Raspberry: ${escapeAttr(missing.join(', '))}.</p>`;
+  }
+  const legacyCount = countLegacyDriverKeys();
+  if (legacyCount) {
+    html += `<p style="color:#fbbf24; font-size:0.85rem; margin-top:10px;">⚠️ ${legacyCount} vecchie chiavi fattorini legacy nel database: non vengono mostrate né usate. Rimozione via Raspberry dopo la migrazione.</p>`;
+  }
+  l.innerHTML = html;
+  renderDeliveryPoolSummary();
+}
+
+async function toggleDriverActiveFlag(uid, nextActive) {
+  if (!requireAdmin()) return;
+  const entry = getDriverEntries().find(e => e.uid === uid);
+  if (!entry || !entry.hasProfile) { showToast('⚠️ Profilo fattorino mancante: serve il Raspberry'); return; }
+  const message = nextActive
+    ? 'Attiva solo il flag drivers di ' + entry.name + '. Per entrare gli serve anche la directory attiva: se manca, va sistemata via Raspberry.'
+    : 'Disattiva il flag drivers di ' + entry.name + ' e azzera il suo token push. Non revoca una sessione gia\' aperta e non aggiorna la directory: la disattivazione completa resta via Raspberry.';
+  if (!await showConfirm(nextActive ? 'Attivare fattorino?' : 'Disattivare fattorino?', message, !nextActive)) return;
+  try {
+    await db.ref('drivers/' + uid).update(nextActive ? { active: true } : { active: false, fcmToken: null });
+    showToast(nextActive ? '✅ Flag attivo: ' + entry.name : '✅ Flag disattivato: ' + entry.name);
+  } catch (e) { showToast('❌ ' + e.message); }
+}
+
+function renderDeliveryPoolSummary() {
+  const el = document.getElementById('deliveryPoolSummary');
+  if (!el) return;
+  const poolIds = Object.keys(deliveryPoolCache || {});
+  const claimIds = Object.keys(deliveryClaimsCache || {});
+  if (!poolIds.length && !claimIds.length) {
+    el.innerHTML = '<p style="color:#8a7a5a; font-size:0.9rem;">Nessuna consegna nel pool e nessun claim in corso.</p>';
+    return;
+  }
+  const ids = [...new Set([...poolIds, ...claimIds])];
+  el.innerHTML = ids.map(id => {
+    const o = ordersCache[id] || {};
+    const pool = isPlainObject(deliveryPoolCache[id]) ? deliveryPoolCache[id] : null;
+    const claim = isPlainObject(deliveryClaimsCache[id]) ? deliveryClaimsCache[id] : null;
+    const claimName = claim && claim.uid ? (getDriverNameByUid(claim.uid) || ('UID ' + shortUid(claim.uid))) : '';
+    const assigned = o.assignedDriverUid
+      ? (o.assignedName || getDriverNameByUid(o.assignedDriverUid) || ('UID ' + shortUid(o.assignedDriverUid)))
+      : (o.assignedDriver ? 'legacy (da migrare)' : '');
+    const divergent = !!((claim && o.assignedDriverUid && claim.uid !== o.assignedDriverUid) || (pool && o.assignedDriverUid) || (pool && claim));
+    return `<div style="background:rgba(0,0,0,0.22); border:1px solid rgba(212,168,75,0.18); border-radius:10px; padding:8px 10px; margin-bottom:6px; font-size:0.85rem;">${divergent ? '⚠️ ' : ''}<strong>${escapeAttr(o.orderId || (pool && pool.orderId) || id)}</strong> · ${pool ? 'nel pool' : 'fuori pool'}${claim ? ' · claim: ' + escapeAttr(claimName) : ''}${assigned ? ' · assegnato: ' + escapeAttr(assigned) : ''}${o.status ? ' · stato: ' + escapeAttr(o.status) : ''}</div>`;
+  }).join('');
+}
+
+function buildDeliveryPoolEntry(order, readyAt) {
+  const itemCount = (Array.isArray(order.items) ? order.items : [])
+    .reduce((sum, i) => sum + (parseInt(i && i.qty, 10) || 1), 0);
+  const km = parseFloat(order.deliveryDistanceKm);
+  const availableSince = parseInt(order.timestamp, 10) || readyAt || Date.now();
+  const entry = {
+    orderId: String(order.orderId || ''),
+    status: ['new','accettato','preparing','delayed','ready'].includes(order.status) ? order.status : 'new',
+    availableSince: availableSince,
+    timestamp: availableSince,
+    readyAt: readyAt || availableSince,
+    type: 'delivery',
+    itemCount: itemCount,
+    finalTotal: Math.max(0, parseFloat(order.finalTotal) || 0),
+    deliveryDistanceKm: (Number.isFinite(km) && km >= 0) ? km : 0
+  };
+  const mins = parseFloat(order.deliveryDurationMin);
+  if (Number.isFinite(mins) && mins >= 0) entry.deliveryDurationMin = mins;
+  const delay = parseFloat(order.delayMinutes);
+  if (Number.isFinite(delay) && delay >= 0) entry.delayMinutes = delay;
+  if (order.scheduledTime) entry.scheduledTime = String(order.scheduledTime);
+  if (order.paymentMethod) entry.paymentMethod = String(order.paymentMethod);
+  return entry;
+}
+
+function setPendingDriverSelection(id, uid) {
+  if (uid) pendingDriverSelection[id] = uid;
+  else delete pendingDriverSelection[id];
+}
+
+function renderDriverAssignment(id, o) {
+  if (!o || o.type !== 'delivery') return '';
+  const st = o.status || 'new';
+  const claim = isPlainObject(deliveryClaimsCache[id]) ? deliveryClaimsCache[id] : null;
+  const pool = isPlainObject(deliveryPoolCache[id]) ? deliveryPoolCache[id] : null;
+  const legacy = !!o.assignedDriver && !o.assignedDriverUid;
+  const assignable = ['new', 'accettato', 'preparing', 'delayed', 'ready', 'picked', 'delivering'].includes(st);
+  if (!assignable && !legacy && !claim && !pool) return '';
+  let html = '<div class="driver-assign">';
+  if (o.assignedDriverUid) {
+    const nm = o.assignedName || getDriverNameByUid(o.assignedDriverUid) || ('UID ' + shortUid(o.assignedDriverUid));
+    html += `<div>🛵 Assegnato a <strong>${escapeAttr(nm)}</strong>${o.assignedAt ? ' · ' + escapeAttr(formatTime(o.assignedAt)) : ''}</div>`;
+  } else if (legacy) {
+    html += `<div style="color:#fbbf24;">⚠️ Assegnazione legacy${o.assignedName ? ' a <strong>' + escapeAttr(o.assignedName) + '</strong>' : ''}: riassegna a un fattorino per migrare all'UID. Il vecchio codice non viene mostrato.</div>`;
+  } else {
+    html += '<div>🛵 Non assegnato</div>';
+  }
+  if (pool) html += `<div>📥 Nel pool consegne${pool.readyAt ? ' · pronto dalle ' + escapeAttr(formatTime(pool.readyAt)) : ''}</div>`;
+  if (claim && claim.uid) {
+    const cn = getDriverNameByUid(claim.uid) || ('UID ' + shortUid(claim.uid));
+    html += `<div>✋ Presa in carico (claim) da <strong>${escapeAttr(cn)}</strong>${claim.claimedAt ? ' · ' + escapeAttr(formatTime(claim.claimedAt)) : ''}</div>`;
+    if (o.assignedDriverUid && claim.uid !== o.assignedDriverUid) {
+      html += '<div style="color:#f87171;">⚠️ Claim e assegnazione non coincidono: verifica prima di riassegnare.</div>';
+    }
+    if (pool) html += '<div style="color:#fbbf24;">⚠️ Claim presente ma ordine ancora nel pool: riconciliazione Raspberry in corso o da verificare.</div>';
+  }
+  if (pool && o.assignedDriverUid) html += '<div style="color:#fbbf24;">⚠️ Ordine assegnato ma ancora nel pool.</div>';
+  if (assignable) {
+    const active = getActiveDriverEntries();
+    const releaseBtn = (o.assignedDriverUid || legacy || claim)
+      ? `<button type="button" class="btn-release-driver" onclick="releaseDriverFromOrder('${escapeAttr(id)}')">Rilascia</button>` : '';
+    if (active.length) {
+      const selected = pendingDriverSelection[id] || o.assignedDriverUid || '';
+      html += `<div class="driver-assign-controls"><select class="form-input" aria-label="Fattorino" onchange="setPendingDriverSelection('${escapeAttr(id)}', this.value)"><option value="">Scegli fattorino…</option>${active.map(e => `<option value="${escapeAttr(e.uid)}"${e.uid === selected ? ' selected' : ''}>${escapeAttr(e.name)}</option>`).join('')}</select><button type="button" class="btn-assign-driver" onclick="assignDriverToOrder('${escapeAttr(id)}')">${(o.assignedDriverUid || legacy) ? 'Riassegna' : 'Assegna'}</button>${releaseBtn}</div>`;
+    } else {
+      html += '<div style="color:#fbbf24;">Nessun fattorino attivo (profilo + directory): creazione/attivazione completa via Raspberry.</div>';
+      if (releaseBtn) html += `<div class="driver-assign-controls">${releaseBtn}</div>`;
+    }
+  }
+  html += '</div>';
+  return html;
+}
+
+async function fetchFreshOrder(id) {
+  const snap = await db.ref('ordini/' + id).once('value');
+  const order = snap.val();
+  if (order) ordersCache[id] = { id: id, ...order };
+  return order;
+}
+
+async function assignDriverToOrder(id) {
+  if (!requireAdmin()) return;
+  let order;
+  try { order = await fetchFreshOrder(id); } catch (e) { showToast('❌ ' + e.message); return; }
+  if (!order || order.type !== 'delivery') { showToast('❌ Ordine consegna non trovato'); return; }
+  if (!['new', 'accettato', 'preparing', 'delayed', 'ready', 'picked', 'delivering'].includes(order.status || 'new')) {
+    showToast('⚠️ Ordine non assegnabile in questo stato'); renderOrders(ordersCache); return;
+  }
+  const uid = pendingDriverSelection[id] || order.assignedDriverUid || '';
+  const entry = getActiveDriverEntries().find(e => e.uid === uid);
+  if (!entry) { showToast('⚠️ Scegli un fattorino attivo'); return; }
+  const claim = deliveryClaimsCache[id];
+  let message = 'Assegnare ' + (order.orderId || id) + ' a ' + entry.name + '?';
+  if (order.assignedDriverUid && order.assignedDriverUid !== uid) message += ' Sostituisce ' + (order.assignedName || 'il fattorino attuale') + '.';
+  if (order.assignedDriver && !order.assignedDriverUid) message += ' Migra la vecchia assegnazione legacy all\'UID.';
+  if (claim && claim.uid && claim.uid !== uid) message += ' Attenzione: esiste un claim di ' + (getDriverNameByUid(claim.uid) || 'un altro fattorino') + '; assegnando lo rimuovi.';
+  if (['picked', 'delivering'].includes(order.status)) message += ' Ordine gia\' ritirato/in consegna: verifica con i fattorini.';
+  if (!await showConfirm('Assegnare consegna?', message, false)) return;
+  const updates = {};
+  updates['ordini/' + id + '/assignedDriverUid'] = uid;
+  updates['ordini/' + id + '/assignedName'] = entry.name;
+  updates['ordini/' + id + '/assignedAt'] = Date.now();
+  updates['ordini/' + id + '/assignedDriver'] = null;
+  updates['deliveryPool/' + id] = null;
+  updates['deliveryClaims/' + id] = null;
+  try {
+    await db.ref().update(updates);
+    delete pendingDriverSelection[id];
+    showToast('✅ Assegnato a ' + entry.name);
+  } catch (e) { showToast('❌ Assegnazione non riuscita: ' + e.message); }
+}
+
+async function releaseDriverFromOrder(id) {
+  if (!requireAdmin()) return;
+  let order;
+  try { order = await fetchFreshOrder(id); } catch (e) { showToast('❌ ' + e.message); return; }
+  if (!order) { showToast('❌ Ordine non trovato'); return; }
+  let message = 'Rilasciare ' + (order.orderId || id) + '? Tornera\' non assegnato.';
+  if (['new','accettato','preparing','delayed','ready'].includes(order.status)) message += ' Rientra nel pool consegne.';
+  if (['picked', 'delivering'].includes(order.status)) message += ' Ordine gia\' ritirato/in consegna: fallo solo dopo aver parlato con il fattorino.';
+  if (!await showConfirm('Rilasciare consegna?', message, true)) return;
+  const updates = {};
+  updates['ordini/' + id + '/assignedDriverUid'] = null;
+  updates['ordini/' + id + '/assignedName'] = null;
+  updates['ordini/' + id + '/assignedAt'] = null;
+  updates['ordini/' + id + '/assignedDriver'] = null;
+  updates['deliveryClaims/' + id] = null;
+  if (order.type === 'delivery' && ['new','accettato','preparing','delayed','ready'].includes(order.status)) {
+    const readyAt = (deliveryPoolCache[id] && (deliveryPoolCache[id].availableSince || deliveryPoolCache[id].readyAt)) || order.timestamp || Date.now();
+    updates['deliveryPool/' + id] = buildDeliveryPoolEntry(order, readyAt);
+  } else {
+    updates['deliveryPool/' + id] = null;
+  }
+  try {
+    await db.ref().update(updates);
+    delete pendingDriverSelection[id];
+    showToast('✅ Consegna rilasciata');
+  } catch (e) { showToast('❌ Rilascio non riuscito: ' + e.message); }
 }
 
 const palettes = { 

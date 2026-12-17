@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v17';
+const CACHE_NAME = 'grasso-app-v18';
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
@@ -49,6 +49,75 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Destinazioni push per ruolo: ogni notifica apre la sua app.
+// - driver/fattorini -> /fattorini.html
+// - admin/gestionale -> /admin.html
+// - clienti (default) -> /index.html
+const PUSH_ROLE_TARGETS = {
+  driver: { url: '/fattorini.html', icon: '/logofattorini192.png', requireInteraction: true, vibrate: [400, 200, 400, 200, 400] },
+  admin: { url: '/admin.html', icon: '/icon-admin-192.png', requireInteraction: true, vibrate: [300, 150, 300, 150, 300] },
+  customer: { url: '/index.html', icon: '/icon-clienti-192.png', requireInteraction: false, vibrate: [250, 100, 250] }
+};
+
+function resolvePushRole(data, rawUrl) {
+  const role = String((data && data.role) || '').toLowerCase();
+  if (role === 'driver' || role === 'fattorino' || role === 'fattorini') return 'driver';
+  if (role === 'admin') return 'admin';
+  if (role === 'customer' || role === 'cliente' || role === 'clienti') return 'customer';
+  const type = String((data && data.type) || '').toLowerCase();
+  if (type.startsWith('driver') || type.startsWith('delivery_pool') || type.startsWith('fattorini')) return 'driver';
+  if (type.startsWith('admin')) return 'admin';
+  if (type.startsWith('customer') || type.startsWith('cliente')) return 'customer';
+  const url = String(rawUrl || '');
+  if (url.includes('/fattorini.html')) return 'driver';
+  if (url.includes('/admin.html')) return 'admin';
+  return 'customer';
+}
+
+// Accetta solo path interni delle tre app; qualsiasi altro URL
+// (esterno o sconosciuto) viene sostituito con la home del ruolo.
+function resolvePushUrl(data, rawUrl) {
+  const role = resolvePushRole(data, rawUrl);
+  const fallback = PUSH_ROLE_TARGETS[role].url;
+  if (!rawUrl) return fallback;
+  try {
+    const parsed = new URL(rawUrl, self.location.origin);
+    if (parsed.origin !== self.location.origin) return fallback;
+    const allowedPaths = ['/index.html', '/admin.html', '/fattorini.html'];
+    if (parsed.pathname === '/') return role === 'customer' ? '/index.html' : fallback;
+    if (!allowedPaths.includes(parsed.pathname)) return fallback;
+    // L'URL deve appartenere alla stessa app del ruolo dichiarato.
+    if (parsed.pathname !== fallback) return fallback;
+    return parsed.pathname + parsed.search;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function buildPushNotification(payload) {
+  const notif = (payload && payload.notification) || {};
+  const data = (payload && payload.data) || {};
+  const rawUrl = data.url || (payload && payload.fcmOptions && payload.fcmOptions.link) || '';
+  const role = resolvePushRole(data, rawUrl);
+  const target = PUSH_ROLE_TARGETS[role];
+  const url = resolvePushUrl(data, rawUrl);
+  const icon = notif.icon || data.icon || target.icon;
+  const orderRef = data.orderKey || data.orderId || '';
+  return {
+    title: notif.title || data.title || '🍕 Antica Pizzeria Grasso',
+    options: {
+      body: notif.body || data.body || '',
+      icon,
+      badge: notif.badge || data.badge || icon,
+      tag: notif.tag || data.tag || (orderRef ? `${role}-${orderRef}` : `grasso-${role}-${Date.now()}`),
+      renotify: true,
+      requireInteraction: target.requireInteraction,
+      vibrate: target.vibrate,
+      data: { url, role }
+    }
+  };
+}
+
 // Gestione messaggi dalla pagina (SKIP_WAITING e notifiche di sistema)
 self.addEventListener('message', (event) => {
   const data = event.data;
@@ -61,18 +130,7 @@ self.addEventListener('message', (event) => {
 
   if (data.type !== 'SHOW_NOTIFICATION') return;
 
-  const title = data.title || '🍕 Antica Pizzeria Grasso';
-  const options = {
-    body: data.body || '',
-    icon: data.icon || '/icon-admin-192.png',
-    badge: data.badge || '/icon-admin-192.png',
-    tag: data.tag || ('grasso-' + Date.now()),
-    renotify: true,
-    requireInteraction: true,
-    vibrate: [300, 150, 300, 150, 300],
-    data: { url: data.url || '/' }
-  };
-
+  const { title, options } = buildPushNotification({ data });
   event.waitUntil(
     self.registration.showNotification(title, options)
   );
@@ -89,40 +147,29 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const notif = payload.notification || {};
-  const data = payload.data || {};
-  const title = notif.title || data.title || '🍕 Antica Pizzeria Grasso';
-  const body = notif.body || data.body || '';
-  const targetUrl = data.url || (payload.fcmOptions && payload.fcmOptions.link) || '/';
-  const isAdminPush = data.role === 'admin' || data.type === 'admin_order' || String(targetUrl).includes('/admin.html');
-  const icon = notif.icon || data.icon || (isAdminPush ? '/icon-admin-192.png' : '/icon-clienti-192.png');
-  const badge = notif.badge || data.badge || icon;
-  const tag = notif.tag || data.tag || ('grasso-push-' + Date.now());
-
+  const { title, options } = buildPushNotification(payload);
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon,
-      badge,
-      tag,
-      renotify: true,
-      requireInteraction: isAdminPush,
-      vibrate: isAdminPush ? [300, 150, 300, 150, 300] : [250, 100, 250],
-      data: { url: targetUrl }
-    })
+    self.registration.showNotification(title, options)
   );
 });
 
-// Click sulla notifica: apre o porta in primo piano l'app
+// Click sulla notifica: porta in primo piano la finestra della stessa app
+// (fattorini/admin/clienti) senza dirottare le altre; se non è aperta,
+// la apre all'URL corretto.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  const data = event.notification.data || {};
+  const targetUrl = resolvePushUrl(data, data.url || '');
+  const targetPath = targetUrl.split('?')[0];
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
-        if ('focus' in client) {
-          if (targetUrl && targetUrl !== '/' && 'navigate' in client && !client.url.endsWith(targetUrl)) {
+        let clientPath = '';
+        try { clientPath = new URL(client.url).pathname; } catch (e) {}
+        if (clientPath === '/' ) clientPath = '/index.html';
+        if (clientPath === targetPath && 'focus' in client) {
+          if ('navigate' in client && !client.url.endsWith(targetUrl)) {
             client.navigate(targetUrl).catch(() => {});
           }
           return client.focus();

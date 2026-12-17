@@ -911,6 +911,50 @@ let isUserScrolling=false;
 let scrollIdleTimer=null;
 let pendingDomRefresh=false;
 let authListenersStarted=false;
+/* ====== AUTH CLIENTE: ospite anonimo o registrato, mai uid letterale ====== */
+let authStateKnown=false;
+let authReadyPromise=null;
+let anonSignInPromise=null;
+let lastAuthUid=null;
+let lastPushSyncKey='';
+function isPermissionDenied(e){return !!(e&&(e.code==='PERMISSION_DENIED'||/permission[_ ]denied/i.test(String(e.message||e))));}
+function signInGuest(){
+  const existing=firebase.auth().currentUser;
+  if(existing){currentUser=existing;return Promise.resolve(existing);}
+  if(!anonSignInPromise){
+    anonSignInPromise=firebase.auth().signInAnonymously()
+      .then(cred=>{currentUser=cred.user;return cred.user;})
+      .catch(e=>{console.error('Accesso ospite non riuscito:',e);return null;})
+      .finally(()=>{anonSignInPromise=null;});
+  }
+  return anonSignInPromise;
+}
+function waitForAuthState(timeoutMs){
+  if(authStateKnown)return Promise.resolve(firebase.auth().currentUser||null);
+  if(!authReadyPromise){
+    authReadyPromise=new Promise(resolve=>{
+      let done=false;
+      const finish=u=>{if(done)return;done=true;resolve(u||null);};
+      let unsub=null;
+      try{
+        unsub=firebase.auth().onAuthStateChanged(u=>{
+          authStateKnown=true;currentUser=u||null;
+          if(unsub){try{unsub();}catch(e){}}
+          finish(u);
+        },()=>{authStateKnown=true;finish(null);});
+      }catch(e){authStateKnown=true;finish(null);return;}
+      setTimeout(()=>{authReadyPromise=null;if(unsub){try{unsub();}catch(e){}}finish(firebase.auth().currentUser||null);},timeoutMs||8000);
+    });
+  }
+  return authReadyPromise;
+}
+async function ensureAuthUser(){
+  let u=firebase.auth().currentUser||currentUser;
+  if(u&&u.uid){currentUser=u;return u;}
+  u=await waitForAuthState(8000);
+  if(u&&u.uid){currentUser=u;return u;}
+  return signInGuest();
+}
 let promoNotifyListener=null;
 const preloadedImageUrls=new Set();
 
@@ -1633,13 +1677,18 @@ applyTranslations();
 const hasCache=loadFromCache();
 initAppLocal();
 firebase.auth().onAuthStateChanged(u=>{
-if(!u){firebase.auth().signInAnonymously().catch(console.error);return;}
-currentUser=u;
+authStateKnown=true;
+const prevUid=lastAuthUid;
+if(!u){currentUser=null;lastAuthUid=null;signInGuest();return;}
+currentUser=u;lastAuthUid=u.uid;
 if('Notification' in window&&Notification.permission==='granted'){syncFcmToken();}
 if(!authListenersStarted){
   authListenersStarted=true;
   if(!hasCache){forceUpdateFromServer().then(()=>startVersionListener());}else{startVersionListener();}
   startFirebaseListeners();
+}else if(prevUid!==u.uid){
+  /* UID cambiato (es. ospite -> registrato): push sul nuovo uid e live solo sui propri ordini */
+  startOrderStatusTracking();controllaRifiutiCliente();
 }
 });
 });
@@ -2264,38 +2313,47 @@ function isOrderActive(status,type){
   if(type==='pickup'&&status==='picked')return false;
   return true;
 }
+function isValidFirebaseKey(k){return typeof k==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(k);}
+function getLocalOrders(){try{const o=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');return Array.isArray(o)?o:[];}catch(e){return[];}}
+function applyRemoteOrderStatus(localOrder,d){
+  if(!localOrder||!d||d.orderId!==localOrder.orderId||!d.status)return;
+  if(d.ownerUid&&currentUser&&d.ownerUid!==currentUser.uid)return;
+  updateLocalOrderStatus(localOrder.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes,d.assignedName,d.delayNote);
+}
 function startOrderStatusTracking(){
 stopOrderStatusTracking();
 updateLiveTopOverlay();
-const lo=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');
+const lo=getLocalOrders();
 const activeOrders=lo.filter(o=>o.orderId&&isOrderActive(o.status,o.type));
 if(!activeOrders.length){updateNavLiveDot(false);return;}
+/* Solo ordini con firebaseKey salvata: niente query per orderId.
+   Gli ordini legacy senza chiave restano visibili in locale ma senza live:
+   con le regole finali una query su ordini verrebbe comunque rifiutata. */
+const trackableOrders=activeOrders.filter(o=>isValidFirebaseKey(o.firebaseKey));
+if(!trackableOrders.length){updateNavLiveDot(true);return;}
 
-activeOrders.forEach(o=>{
-  const ref=db.ref('ordini').orderByChild('orderId').equalTo(o.orderId);
-  const fn=snap=>{
-    snap.forEach(child=>{
-      const d=child.val();
-      if(d)updateLocalOrderStatus(o.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes,d.assignedName,d.delayNote);
-    });
-  };
-  ref.on('value',fn);
+trackableOrders.forEach(o=>{
+  const ref=db.ref('ordini/'+o.firebaseKey);
+  const fn=snap=>{applyRemoteOrderStatus(o,snap.val());};
+  ref.on('value',fn,err=>{console.warn('Live ordine non disponibile:',(err&&err.code)||err);});
   activeOrderFirebaseListeners[o.orderId]={ref,fn};
 });
 
-pollOrderStatuses(activeOrders);
+pollOrderStatuses(trackableOrders);
 orderPollingInterval=setInterval(()=>{
-const freshLo=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');
-const freshActive=freshLo.filter(o=>o.orderId&&isOrderActive(o.status,o.type));
+const freshActive=getLocalOrders().filter(o=>o.orderId&&isOrderActive(o.status,o.type));
 if(!freshActive.length){stopOrderStatusTracking();updateNavLiveDot(false);updateLiveTopOverlay();return;}
-pollOrderStatuses(freshActive);
+const freshTrackable=freshActive.filter(o=>isValidFirebaseKey(o.firebaseKey));
+if(!freshTrackable.length){stopOrderStatusTracking();updateNavLiveDot(true);updateLiveTopOverlay();return;}
+pollOrderStatuses(freshTrackable);
 },ORDER_POLL_MS);
 }
 async function pollOrderStatuses(orders){
 for(const o of orders){
+if(!isValidFirebaseKey(o.firebaseKey))continue;
 try{
-const snap=await db.ref('ordini').orderByChild('orderId').equalTo(o.orderId).once('value');
-snap.forEach(child=>{const d=child.val();if(d)updateLocalOrderStatus(o.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes,d.assignedName,d.delayNote);});
+const snap=await db.ref('ordini/'+o.firebaseKey).once('value');
+applyRemoteOrderStatus(o,snap.val());
 }catch(e){}
 }
 }
@@ -2399,9 +2457,14 @@ async function syncFcmToken(){
     if(token){
       currentFcmToken=token;
       localStorage.setItem('apg_fcm_token',token);
-      const user=firebase.auth().currentUser;
+      const user=await ensureAuthUser().catch(()=>null);
       if(user&&user.uid){
-        await db.ref('pushTokens/'+user.uid).set({token:token,updatedAt:Date.now()}).catch(()=>{});
+        const syncKey=user.uid+'|'+token;
+        if(lastPushSyncKey!==syncKey){
+          await db.ref('pushTokens/'+user.uid).set({token:token,updatedAt:Date.now()})
+            .then(()=>{lastPushSyncKey=syncKey;})
+            .catch(()=>{});
+        }
       }
       return token;
     }
@@ -2545,15 +2608,27 @@ sendOrder(orderData);
 async function sendOrder(d){
 const btn=document.getElementById('checkoutBtn'),cb=[...cart];
 if(btn){btn.disabled=true;btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Invio...'}
-const reservedPromos=[];
+const reservedPromos=[];let promoUsesCounted=true;
 try{
+const authUser=await ensureAuthUser();
+if(!authUser||!authUser.uid)throw new Error('AUTH_REQUIRED');
+const uid=authUser.uid;
 const promoItems=d.items.filter(x=>x&&x.isPromo&&x.promoId);
 for(const pi of promoItems){
-  const tx=await db.ref('promotions/'+pi.promoId).transaction(p=>{
-    if(!p||!p.active||(p.currentUses||0)>=(p.maxUses||0))return;
-    p.currentUses=(p.currentUses||0)+1;
-    return p;
-  });
+  let tx=null;
+  try{
+    tx=await db.ref('promotions/'+pi.promoId).transaction(p=>{
+      if(!p||!p.active||(p.currentUses||0)>=(p.maxUses||0))return;
+      p.currentUses=(p.currentUses||0)+1;
+      return p;
+    });
+  }catch(txErr){
+    /* Regole finali: promotions scrivibile solo admin. L'ordine non si blocca;
+       il conteggio usi promo va spostato lato server/admin. */
+    if(!isPermissionDenied(txErr))throw txErr;
+    promoUsesCounted=false;console.warn('Conteggio promo demandato al Raspberry (regole finali).');
+    continue;
+  }
   if(!tx.committed){
     throw new Error('PROMO_EXHAUSTED');
   }
@@ -2561,13 +2636,13 @@ for(const pi of promoItems){
 }
 const ref=db.ref('ordini').push();const snap=await db.ref('counter/ordini').transaction(c=>(c||0)+1);
 const num=snap.snapshot.val();const oid='ORD-'+String(num).padStart(5,'0');d.orderId=oid;
-const uid=firebase.auth().currentUser?firebase.auth().currentUser.uid:'anonimo';
+d.firebaseKey=ref.key;d.ownerUid=uid;
 await ref.set({
-orderId:oid,userId:uid,customerName:sanitizeWA(d.name),customerPhone:sanitizeWA(d.phone),
+orderId:oid,ownerUid:uid,userId:uid,customerName:sanitizeWA(d.name),customerPhone:sanitizeWA(d.phone),
 address:d.type==='delivery'?sanitizeWA(d.address):'',notes:sanitizeWA(d.notes),type:d.type,
 scheduledTime:d.scheduledTime,isPreOrder:d.isPreOrder||false,scheduledDate:d.scheduledDate||null,
 items:d.items,productsTotal:d.productsTotal,deliveryFee:d.deliveryFee,finalTotal:d.finalTotal,
-customerLat:d.customerLat,customerLng:d.customerLng,customerLocationSource:d.customerLocationSource||null,deliveryDistanceKm:d.deliveryDistanceKm===undefined?null:d.deliveryDistanceKm,deliveryDistanceType:d.deliveryDistanceType||null,deliveryDurationMin:d.deliveryDurationMin===undefined?null:d.deliveryDurationMin,pushToken:d.pushToken||null,status:d.isPreOrder?'preorder':'new',timestamp:Date.now()
+customerLat:d.customerLat,customerLng:d.customerLng,customerLocationSource:d.customerLocationSource||null,deliveryDistanceKm:d.deliveryDistanceKm===undefined?null:d.deliveryDistanceKm,deliveryDistanceType:d.deliveryDistanceType||null,deliveryDurationMin:d.deliveryDurationMin===undefined?null:d.deliveryDurationMin,pushToken:d.pushToken||null,promoUsesCounted:promoUsesCounted,status:d.isPreOrder?'preorder':'new',timestamp:Date.now()
 });
 localStorage.setItem('lastOrderTime',Date.now());saveOrderToLocal(d);startOrderStatusTracking();updateLiveTopOverlay();
 cart=[];hasSelectedDeliveryType=false;updateCartBadge();closeCart();
@@ -2580,7 +2655,7 @@ showHome();
   }
   console.error(e);
   cart=cb;updateCartBadge();
-  showToast(e&&e.message==='PROMO_EXHAUSTED'?t('promo_exhausted'):t('order_error'));
+  showToast(e&&e.message==='PROMO_EXHAUSTED'?t('promo_exhausted'):(e&&e.message==='AUTH_REQUIRED'?'⚠️ Connessione non pronta: riprova tra un attimo':t('order_error')));
 }
 finally{if(btn){btn.disabled=false;btn.innerHTML='<i class="fas fa-paper-plane"></i> '+t('send_order')}}
 }
@@ -2589,16 +2664,19 @@ function openReviewModal(){document.getElementById('reviewModal').classList.add(
 function closeReviewModal(){document.getElementById('reviewModal').classList.remove('active');selectedStars=0;updateStarsDisplay();document.getElementById('reviewName').value='';document.getElementById('reviewText').value='';document.getElementById('reviewOrderId').value='';pendingReviewOrderId=null}
 function selectStar(n){selectedStars=n;updateStarsDisplay()}
 function updateStarsDisplay(){document.querySelectorAll('#starsInput .star').forEach((s,i)=>{s.classList.toggle('active',i<selectedStars)})}
-function submitReview(){
+async function submitReview(){
 const n=document.getElementById('reviewName').value.trim(),txt=document.getElementById('reviewText').value.trim(),oid=pendingReviewOrderId||document.getElementById('reviewOrderId').value.trim();
 if(!selectedStars){showToast('⚠️ Seleziona stelle');return}if(!n){showToast('❌ Inserisci Nome e Cognome');return}if(!txt){showToast('❌ Scrivi commento');return}
+if(n.length>80||txt.length>1000){showToast('⚠️ Recensione troppo lunga');return}
+const authUser=await ensureAuthUser().catch(()=>null);
+if(!authUser||!authUser.uid){showToast('⚠️ Connessione non pronta: riprova tra un attimo');return}
 db.ref('recensioni').push({name:sanitizeWA(n),text:sanitizeWA(txt),stars:selectedStars,orderId:oid||'Anonimo',timestamp:Date.now(),status:'pending'}).then(()=>{
 if(pendingReviewOrderId){
 let lo=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');lo=lo.map(o=>o.orderId===pendingReviewOrderId?{...o,reviewed:true}:o);
 localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(lo));renderMyOrders();
 }
 closeReviewModal();showToast(t('thanks_review'));
-});
+}).catch(e=>{console.error(e);showToast('❌ Errore invio recensione: riprova');});
 }
 function showMyOrders(){document.getElementById('mainMenu').style.display='none';document.getElementById('productsView').style.display='none';document.getElementById('reviewsPublicView').style.display='none';document.getElementById('myOrdersView').style.display='block';window.scrollTo({top:0,behavior:'instant'});startOrderStatusTracking();renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();}
 function cleanLocalHistory(){try{let o=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');o=o.filter(x=>(Date.now()-x.date)<30*24*3600*1000);localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(o))}catch(e){}
@@ -2607,9 +2685,16 @@ function cleanLocalHistory(){try{let o=JSON.parse(localStorage.getItem('pizzeria
 function saveOrderToLocal(od){
 try{
 let o=[];try{o=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]')}catch(e){o=[]}
-if(o.find(x=>x.orderId===od.orderId))return;
+const existing=o.find(x=>x.orderId===od.orderId);
+if(existing){
+  if(isValidFirebaseKey(od.firebaseKey)&&existing.firebaseKey!==od.firebaseKey){
+    existing.firebaseKey=od.firebaseKey;existing.ownerUid=od.ownerUid||existing.ownerUid||null;
+    localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(o));renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();
+  }
+  return;
+}
 const itemsDescription=od.items.map(i=>i.isPromo?(i.promoTitle||'Promozione'):i.name).filter(Boolean).join(', ');
-o.unshift({orderId:od.orderId,date:Date.now(),total:od.finalTotal,deliveryFee:od.deliveryFee||0,items:itemsDescription,reviewed:false,status:od.isPreOrder?'preorder':'new',type:od.type||'delivery',isPreOrder:od.isPreOrder||false});
+o.unshift({orderId:od.orderId,firebaseKey:isValidFirebaseKey(od.firebaseKey)?od.firebaseKey:null,ownerUid:od.ownerUid||null,date:Date.now(),total:od.finalTotal,deliveryFee:od.deliveryFee||0,items:itemsDescription,reviewed:false,status:od.isPreOrder?'preorder':'new',type:od.type||'delivery',isPreOrder:od.isPreOrder||false});
 if(o.length>5)o=o.slice(0,5);
 localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(o));renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();
 }catch(e){}
@@ -2721,15 +2806,54 @@ function renderOrderTracker(s, mr, ot, delayMinutes, assignedName, delayNote) {
 
 function puoAnnullareOrdine(order){if(!order)return false;if(order.status==='new'||order.status==='preorder')return true;return false;}
 async function annullaOrdine(orderId){
-if(!orderId)return;const conferma=await showConfirm("Vuoi davvero annullare questo ordine?");if(!conferma)return;
+if(!orderId)return;
+const localOrder=getLocalOrders().find(o=>o.orderId===orderId);
+if(!localOrder||!isValidFirebaseKey(localOrder.firebaseKey)){showToast('🚫 Per annullare questo ordine chiama la pizzeria');return;}
+const key=localOrder.firebaseKey;
+const readFreshOrder=async()=>{
+  const snap=await db.ref('ordini/'+key).once('value');
+  const d=snap.val();
+  if(!d||d.orderId!==orderId)return null;
+  if(d.ownerUid&&currentUser&&d.ownerUid!==currentUser.uid)return {...d,_ownerMismatch:true};
+  return d;
+};
+const cancelBlockedMessage=status=>status==='annullato'?'🗑️ Ordine già annullato':(status==='rifiutato'?'🚫 Ordine rifiutato: chiama la pizzeria':(status==='delivered'?'🎉 Ordine già consegnato':'🚫 Ordine già accettato: chiama la pizzeria'));
 try{
-const snapshot=await db.ref('ordini').orderByChild('orderId').equalTo(orderId).once('value');let key=null;snapshot.forEach(child=>{key=child.key;});
-if(key){
+const authUser=await ensureAuthUser();
+if(!authUser||!authUser.uid){showToast('⚠️ Connessione non pronta: riprova tra un attimo');return;}
+let fresh=await readFreshOrder();
+if(!fresh){showToast('❌ Ordine non trovato sul server');return;}
+if(fresh._ownerMismatch){showToast('🚫 Per annullare questo ordine chiama la pizzeria');return;}
+applyRemoteOrderStatus(localOrder,fresh);
+if(fresh.status!=='preorder'&&fresh.status!=='new'){
+  showToast(cancelBlockedMessage(fresh.status));
+  renderMyOrders();updateLiveTopOverlay();return;
+}
+const conferma=await showConfirm("Vuoi davvero annullare questo ordine?");if(!conferma)return;
+/* Ricontrollo subito prima della scrittura: se nel frattempo è stato accettato, non annullare. */
+fresh=await readFreshOrder();
+if(!fresh){showToast('❌ Ordine non trovato sul server');return;}
+if(fresh._ownerMismatch){showToast('🚫 Per annullare questo ordine chiama la pizzeria');return;}
+applyRemoteOrderStatus(localOrder,fresh);
+if(fresh.status!=='preorder'&&fresh.status!=='new'){
+  showToast(cancelBlockedMessage(fresh.status));
+  renderMyOrders();updateLiveTopOverlay();return;
+}
 await db.ref('ordini/'+key).update({status:'annullato',motivoAnnullamento:'Annullato dal cliente',annullatoIl:Date.now()});
-let localOrders=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');localOrders=localOrders.map(o=>o.orderId===orderId?{...o,status:'annullato'}:o);
-localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(localOrders));showToast('✅ Ordine annullato!');renderMyOrders();updateLiveTopOverlay();
-}else{showToast('❌ Ordine non trovato sul server');}
-}catch(e){console.error(e);showToast('❌ Errore annullamento');}
+let localOrders=getLocalOrders();localOrders=localOrders.map(o=>o.orderId===orderId?{...o,status:'annullato'}:o);
+localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(localOrders));showToast('✅ Ordine annullato!');renderMyOrders();updateLiveTopOverlay();startOrderStatusTracking();
+}catch(e){
+  console.error(e);
+  if(isPermissionDenied(e)){
+    try{
+      const fresh=await readFreshOrder();
+      if(fresh){applyRemoteOrderStatus(localOrder,fresh);renderMyOrders();updateLiveTopOverlay();}
+      if(fresh&&!fresh._ownerMismatch&&fresh.status!=='preorder'&&fresh.status!=='new'){showToast(cancelBlockedMessage(fresh.status));return;}
+    }catch(_){}
+    showToast('🚫 Annullamento non possibile: chiama la pizzeria');return;
+  }
+  showToast('❌ Errore annullamento');
+}
 }
 
 function renderMyOrders(){
@@ -2744,8 +2868,10 @@ const ds=new Date(x.date).toLocaleDateString('it-IT',{day:'2-digit',month:'short
 const bc=s==='rifiutato'?'#ef4444':s==='annullato'?'#f87171':s==='preorder'?'var(--gold)':'var(--gold-dark)';
 const preOrderBadge=x.isPreOrder?`<span style="color:var(--gold);font-size:0.65rem;font-weight:700;background:rgba(212,168,75,0.2);padding:2px 8px;border-radius:10px;margin-left:5px;">📅 PRE-ORDINE</span>`:'';
 const tr=renderOrderTracker(s,x.motivoRifiuto||x.motivoAnnullamento,ot,x.delayMinutes,x.assignedName,x.delayNote);
-const puoAnnullare=puoAnnullareOrdine(x);
-const annullamentoInfo=!puoAnnullare&&s!=='annullato'&&s!=='rifiutato'&&s!=='delivered'?`<span style="color:#f59e0b;font-size:0.8rem;font-weight:600;">🚫 Non più annullabile</span>`:'';
+const puoAnnullare=puoAnnullareOrdine(x)&&isValidFirebaseKey(x.firebaseKey);
+const annullamentoInfo=puoAnnullareOrdine(x)&&!isValidFirebaseKey(x.firebaseKey)
+?`<span style="color:#f59e0b;font-size:0.8rem;font-weight:600;">🚫 Per annullare chiama la pizzeria</span>`
+:(!puoAnnullare&&['accettato','preparing','delayed','ready','picked','delivering'].includes(s)?`<span style="color:#f59e0b;font-size:0.8rem;font-weight:600;">🚫 Ordine già accettato: chiama la pizzeria</span>`:'');
 const isCompleted=(s==='delivered');
 const safeOid=escapeHtml(x.orderId||'');
 const reviewBtnHtml=isCompleted&&!x.reviewed?`<button class="btn-review-order" onclick="openReviewForOrder('${safeOid}')">⭐ Recensisci</button>`:'';
@@ -2783,8 +2909,9 @@ l.innerHTML=limited.map(r=>{const starsCount=Math.min(5,Math.max(0,parseInt(r.st
 
 function controllaRifiutiCliente(){
 try{
-const ol=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');if(!ol.length)return;const u=ol[0];if(Date.now()-u.date>24*3600*1000)return;
-db.ref('ordini').orderByChild('orderId').equalTo(u.orderId).once('value').then(s=>{s.forEach(c=>{const d=c.val();if(d&&(d.status==='rifiutato'||d.status==='annullato')){const gc=localStorage.getItem('modalRifiutoMostrato_'+u.orderId);if(!gc){if(d.status==='rifiutato')mostraModalRifiuto(d.motivoRifiuto||t('order_rejected_default'));localStorage.setItem('modalRifiutoMostrato_'+u.orderId,'mostrato')}}})}).catch(e=>{});
+const ol=getLocalOrders();if(!ol.length)return;const u=ol[0];if(Date.now()-u.date>24*3600*1000)return;
+if(!isValidFirebaseKey(u.firebaseKey))return;
+db.ref('ordini/'+u.firebaseKey).once('value').then(s=>{const d=s.val();if(d&&d.orderId===u.orderId&&(!d.ownerUid||!currentUser||d.ownerUid===currentUser.uid)&&(d.status==='rifiutato'||d.status==='annullato')){const gc=localStorage.getItem('modalRifiutoMostrato_'+u.orderId);if(!gc){if(d.status==='rifiutato')mostraModalRifiuto(d.motivoRifiuto||t('order_rejected_default'));localStorage.setItem('modalRifiutoMostrato_'+u.orderId,'mostrato')}}}).catch(e=>{});
 }catch(e){}
 }
 function playNotificationSound(){try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.setValueAtTime(880,c.currentTime);o.frequency.setValueAtTime(1100,c.currentTime+.1);o.frequency.setValueAtTime(880,c.currentTime+.2);g.gain.setValueAtTime(.3,c.currentTime);g.gain.exponentialRampToValueAtTime(.01,c.currentTime+.4);o.start(c.currentTime);o.stop(c.currentTime+.4)}catch(e){}}

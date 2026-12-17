@@ -108,6 +108,12 @@ body { font-family: 'Montserrat', sans-serif; background: var(--dark); color: va
 ::-webkit-scrollbar-track { background: var(--dark); }
 ::-webkit-scrollbar-thumb { background: var(--gold-dark); border-radius: 3px; }
 @media (max-width: 480px) { .stats-grid { gap: 6px; } .stat-card { padding: 9px 4px; } .stat-card .number { font-size: 1.25rem; } .container { padding: 8px 10px; } }
+
+.login-box select { width: 100%; padding: 12px; border-radius: 10px; border: 2px solid var(--gold-dark); background: var(--dark); color: var(--gold); font-size: 1rem; font-weight: 700; text-align: center; margin-bottom: 14px; font-family: 'Montserrat', sans-serif; }
+.login-box button:disabled { opacity: 0.6; cursor: wait; }
+.login-retry { display: none; margin-top: 10px; background: transparent !important; box-shadow: none !important; color: var(--gold) !important; font-size: 0.82rem !important; text-decoration: underline; }
+.status-new { background: rgba(251,191,36,0.2); color: var(--warning); }
+.status-accettato { background: rgba(251,191,36,0.2); color: var(--warning); }
 </style>
 </head>
 <body>
@@ -126,9 +132,13 @@ body { font-family: 'Montserrat', sans-serif; background: var(--dark); color: va
 <img src="logofattorini192.png" alt="Logo Fattorini" class="login-logo">
 <h1>🛵 Fattorini</h1>
 <p>Antica Pizzeria Grasso</p>
-<input type="password" id="pinInput" placeholder="••••" maxlength="6" autofocus>
-<button onclick="checkPin()">Accedi</button>
-<div class="login-error" id="loginError">PIN errato. Riprova.</div>
+<select id="driverSelect" disabled aria-label="Seleziona il tuo nome">
+<option value="">Caricamento fattorini…</option>
+</select>
+<input type="password" id="pinInput" placeholder="PIN ••••" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN di 4 cifre">
+<button id="loginButton" onclick="loginDriver()">Accedi</button>
+<div class="login-error" id="loginError">Nome o PIN non corretti. Riprova.</div>
+<button class="login-retry" id="directoryRetry" onclick="retryDriverDirectory()">Ricarica i nomi</button>
 </div>
 </div>
 <div class="app-container" id="mainApp">
@@ -194,54 +204,77 @@ appId: "1:686300112893:web:e147b82f91374f12db1b94"
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
+const auth = firebase.auth();
 
-const authReadyPromise = new Promise(resolve => {
-  let resolved = false;
-  const finish = u => {
-    if (!resolved) {
-      resolved = true;
-      resolve(u || null);
-    }
-  };
-  firebase.auth().onAuthStateChanged(u => {
-    if (u) {
-      console.log('✅ Driver auth OK');
-      finish(u);
-    }
-  });
-  firebase.auth().signInAnonymously().catch(e => {
-    console.error('❌ Driver auth Error:', e);
-    finish(null);
-  });
-});
+// ============================================================================
+// DA IMPOSTARE PRIMA DELLA PUBBLICAZIONE:
+// URL HTTPS del servizio di verifica PIN fattorini (Raspberry via tunnel
+// HTTPS o piccolo backend). Finché resta vuoto il login PIN è disattivato
+// e nessun PIN viene inviato da nessuna parte.
+//
+// Contratto atteso dal servizio:
+//   POST DRIVER_PIN_AUTH_URL
+//   Content-Type: application/json
+//   Body: { "uid": "<uid da driverDirectory>", "name": "<nome>", "pin": "1234" }
+//   Risposta OK (200): { "customToken": "<Firebase custom token>" }
+//   Risposta errore: status non-200 con corpo generico (es. 401),
+//   senza distinguere nome inesistente / PIN sbagliato / fattorino disattivato.
+// Il servizio deve applicare rate-limit/lockout e non loggare mai il PIN.
+// Il PIN non viene salvato nel browser (niente localStorage) né loggato.
+// ============================================================================
+const DRIVER_PIN_AUTH_URL = 'https://pizzeria.tailff3998.ts.net/driver-login';
 
-async function ensureAuth() {
-  if (firebase.auth().currentUser) return firebase.auth().currentUser;
-  return await authReadyPromise;
-}
+const POOL_STATUSES = ['new', 'accettato', 'preparing', 'delayed', 'ready'];
+const MY_ACTIVE_STATUSES = ['new', 'accettato', 'preparing', 'delayed', 'ready', 'picked', 'delivering'];
 
-let currentDriver = null;
+let currentDriver = null; // { uid, name }
+let enteredUid = null;
 let currentTab = 'myActive';
-let ordersCache = {};
-let driversCache = {};
+let poolCache = {};       // deliveryPool/<key> (dati minimi, prima del claim)
+let assignedCache = {};   // ordini con assignedDriverUid == uid
+let claimedCache = {};    // ordini completi letti grazie a un claim proprio
+let declinesSet = new Set();
+let myClaimKeys = new Set();
+let claimKnownOwn = new Map(); // key -> true se claim proprio verificato, false se assente/non proprio
+let claimOrderRefs = new Map(); // key -> ref ordini/<key> in ascolto
 let pizzeriaSettings = { lat: 41.6274, lng: 15.5514 };
 let notificationSound = null;
 let wakeLock = null;
-let lastNotifiedOrderId = null;
-let activeOrdersQuery = null;
-let activeSettingsRef = null;
+let notifiedTags = new Set();
 let listenerGeneration = 0;
+let poolRef = null;
+let declinesRef = null;
+let assignedQuery = null;
+let settingsRef = null;
+let profileRef = null;
+let poolInitialized = false;
+let assignedInitialized = false;
+let knownPoolStatus = new Map();
+let knownAssignedKeys = new Set();
+let authGeneration = 0;
+let anonymousSignInPromise = null;
+let loginInProgress = false;
+let pendingSelectedUid = null;
+let pendingLoginError = '';
+let directoryLoading = false;
+let messagingForegroundBound = false;
+
+// La vecchia sessione salvava PIN e nome in localStorage: va rimossa subito.
+try { localStorage.removeItem('driver_logged_in'); } catch (e) {}
 
 function detachListeners() {
   listenerGeneration += 1;
-  if (activeOrdersQuery) {
-    activeOrdersQuery.off();
-    activeOrdersQuery = null;
-  }
-  if (activeSettingsRef) {
-    activeSettingsRef.off();
-    activeSettingsRef = null;
-  }
+  if (poolRef) { poolRef.off(); poolRef = null; }
+  if (declinesRef) { declinesRef.off(); declinesRef = null; }
+  if (assignedQuery) { assignedQuery.off(); assignedQuery = null; }
+  if (settingsRef) { settingsRef.off(); settingsRef = null; }
+  if (profileRef) { profileRef.off(); profileRef = null; }
+  claimOrderRefs.forEach(ref => ref.off());
+  claimOrderRefs.clear();
+  poolInitialized = false;
+  assignedInitialized = false;
+  knownPoolStatus = new Map();
+  knownAssignedKeys = new Set();
 }
 
 function selectDriverTab(tabName) {
@@ -266,7 +299,7 @@ panelEl.classList.toggle('active', isSelected);
 }
 
 function getHiddenOrdersKey() {
-return currentDriver ? `hidden_orders_driver_${currentDriver.pin}` : 'hidden_orders_driver_anon';
+return currentDriver ? `hidden_orders_driver_${currentDriver.uid}` : 'hidden_orders_driver_anon';
 }
 
 function getHiddenOrdersSet() {
@@ -281,6 +314,30 @@ return new Set();
 function saveHiddenOrdersSet(set) {
 try {
 localStorage.setItem(getHiddenOrdersKey(), JSON.stringify(Array.from(set)));
+} catch (e) {}
+}
+
+// Chiavi degli ordini presi in carico da questo dispositivo: servono a
+// ritrovare i claim propri non ancora sincronizzati in assignedDriverUid
+// dopo un riavvio (le regole non consentono di elencare deliveryClaims).
+// Contiene solo chiavi ordine, mai PIN o dati cliente.
+function getClaimKeysStorageKey(uid) {
+return `driver_claim_keys_${uid}`;
+}
+
+function loadStoredClaimKeys(uid) {
+try {
+const raw = JSON.parse(localStorage.getItem(getClaimKeysStorageKey(uid)) || '[]');
+return new Set(Array.isArray(raw) ? raw.filter(k => typeof k === 'string' && k) : []);
+} catch (e) {
+return new Set();
+}
+}
+
+function saveStoredClaimKeys() {
+if (!currentDriver) return;
+try {
+localStorage.setItem(getClaimKeysStorageKey(currentDriver.uid), JSON.stringify(Array.from(myClaimKeys)));
 } catch (e) {}
 }
 
@@ -325,9 +382,12 @@ function sanitize(text) {
 function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
 
 function initNotificationSound() { try { notificationSound = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {} }
-async function playNotification(title, body, orderId) {
-if (orderId && lastNotifiedOrderId === orderId) return;
-if (orderId) lastNotifiedOrderId = orderId;
+async function playNotification(title, body, tag) {
+if (tag) {
+if (notifiedTags.has(tag)) return;
+notifiedTags.add(tag);
+if (notifiedTags.size > 200) notifiedTags = new Set(Array.from(notifiedTags).slice(-100));
+}
 if (notificationSound) {
 try {
 if (notificationSound.state === 'suspended') await notificationSound.resume();
@@ -350,9 +410,10 @@ const notifOpts = {
 body: body || 'Controlla l\'app per accettare!',
 icon: 'logofattorini192.png',
 badge: 'logofattorini192.png',
-tag: 'order-notify-' + (orderId || Date.now()),
+tag: tag || ('order-notify-' + Date.now()),
 renotify: true,
-requireInteraction: true
+requireInteraction: true,
+data: { url: '/fattorini.html' }
 };
 try {
 if ('serviceWorker' in navigator) {
@@ -387,21 +448,30 @@ showToast('❌ Errore attivazione notifiche');
 async function registerFCMToken() {
 try {
 if (!('serviceWorker' in navigator) || !currentDriver) return;
-await ensureAuth();
+const uid = currentDriver.uid;
 const reg = await navigator.serviceWorker.register('/sw.js');
 if (firebase.messaging) {
 const messaging = firebase.messaging();
+if (!messagingForegroundBound) {
+messagingForegroundBound = true;
+messaging.onMessage(payload => {
+if (!currentDriver) return;
+const data = (payload && payload.data) || {};
+const notif = (payload && payload.notification) || {};
+const tag = data.tag || (data.orderKey ? `pool:${data.orderKey}:${data.status || ''}` : null);
+playNotification(notif.title || data.title || '🍕 Consegna disponibile', notif.body || data.body || 'Controlla l\'app fattorini!', tag);
+});
+}
 const token = await messaging.getToken({
 vapidKey: 'BH5o0UEFcIOyse-Rnhscl4kR9chvlcp7nP9EAn9UEpjYoEEd_ruwhxWkE570LrBVBcidHmmzdMVg8gllk3qP1fY',
 serviceWorkerRegistration: reg
 });
-if (token && currentDriver) {
-await db.ref('drivers/' + currentDriver.pin + '_fcmToken').set(token);
-console.log('FCM Token salvato:', token);
+if (token && currentDriver && currentDriver.uid === uid) {
+await db.ref('drivers/' + uid + '/fcmToken').set(token);
 }
 }
 } catch (err) {
-console.log('FCM registration info:', err);
+// Token non registrato: le notifiche in-app restano attive.
 }
 }
 
@@ -414,78 +484,291 @@ banner.classList.remove('hidden');
 }
 }
 
-async function checkPin() {
-const pin = document.getElementById('pinInput').value.trim();
-if (!pin) { showToast('⚠️ Inserisci il tuo PIN'); return; }
+// ---------------------------------------------------------------------------
+// Login: nome da driverDirectory + PIN di esattamente 4 cifre.
+// driverDirectory è leggibile solo con auth != null, quindi prima del login
+// si usa una sessione anonima temporanea solo per leggere nomi/attivi;
+// il login vero sostituisce la sessione con signInWithCustomToken.
+// ---------------------------------------------------------------------------
+
+function showLoginScreen(errorMessage) {
+document.getElementById('mainApp').style.display = 'none';
+document.getElementById('loginScreen').style.display = 'flex';
+const errorEl = document.getElementById('loginError');
+if (errorMessage) {
+errorEl.textContent = errorMessage;
+errorEl.style.display = 'block';
+} else if (!pendingLoginError) {
+errorEl.style.display = 'none';
+}
+}
+
+function setLoginError(message) {
+const errorEl = document.getElementById('loginError');
+errorEl.textContent = message;
+errorEl.style.display = 'block';
+}
+
+function isPinAuthConfigured() {
+if (!DRIVER_PIN_AUTH_URL) return false;
 try {
-await ensureAuth();
-const snap = await db.ref('drivers').once('value');
-if (!snap.exists()) { document.getElementById('loginError').style.display = 'block'; return; }
-driversCache = snap.val();
-let foundDriverName = null;
-Object.entries(driversCache).forEach(([k, v]) => {
-if (!k.endsWith('_phone') && !k.endsWith('_fcmToken') && k === pin) foundDriverName = v;
+const url = new URL(DRIVER_PIN_AUTH_URL);
+if (url.protocol === 'https:') return true;
+// Solo per prove locali: in produzione serve HTTPS.
+return url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+} catch (e) {
+return false;
+}
+}
+
+async function ensureAnonymousSession() {
+if (auth.currentUser) return auth.currentUser;
+if (!anonymousSignInPromise) {
+anonymousSignInPromise = auth.signInAnonymously()
+.then(cred => cred.user)
+.catch(() => null)
+.finally(() => { anonymousSignInPromise = null; });
+}
+return anonymousSignInPromise;
+}
+
+async function loadDriverDirectory() {
+if (directoryLoading) return;
+directoryLoading = true;
+const select = document.getElementById('driverSelect');
+const retryBtn = document.getElementById('directoryRetry');
+try {
+if (!auth.currentUser) await ensureAnonymousSession();
+if (!auth.currentUser) throw new Error('no-auth');
+const snap = await db.ref('driverDirectory').once('value');
+const directory = snap.val() || {};
+const drivers = Object.entries(directory)
+.filter(([, v]) => v && typeof v === 'object' && v.active === true && typeof v.name === 'string' && v.name.trim())
+.map(([uid, v]) => ({ uid, name: v.name.trim() }))
+.sort((a, b) => a.name.localeCompare(b.name, 'it'));
+const previousValue = select.value;
+select.innerHTML = '';
+if (!drivers.length) {
+const opt = document.createElement('option');
+opt.value = '';
+opt.textContent = 'Nessun fattorino attivo';
+select.appendChild(opt);
+select.disabled = true;
+retryBtn.style.display = 'block';
+return;
+}
+const placeholder = document.createElement('option');
+placeholder.value = '';
+placeholder.textContent = 'Seleziona il tuo nome';
+select.appendChild(placeholder);
+drivers.forEach(driver => {
+const opt = document.createElement('option');
+opt.value = driver.uid;
+opt.textContent = driver.name;
+opt.dataset.name = driver.name;
+select.appendChild(opt);
 });
-if (foundDriverName) {
-lastNotifiedOrderId = null;
-currentDriver = { pin: pin, name: foundDriverName };
-localStorage.setItem('driver_logged_in', JSON.stringify(currentDriver));
+select.disabled = false;
+retryBtn.style.display = 'none';
+if (previousValue && drivers.some(d => d.uid === previousValue)) select.value = previousValue;
+} catch (e) {
+select.innerHTML = '';
+const opt = document.createElement('option');
+opt.value = '';
+opt.textContent = 'Nomi non caricati';
+select.appendChild(opt);
+select.disabled = true;
+retryBtn.style.display = 'block';
+} finally {
+directoryLoading = false;
+}
+}
+
+async function retryDriverDirectory() {
+await loadDriverDirectory();
+}
+
+async function loginDriver() {
+if (loginInProgress) return;
+const select = document.getElementById('driverSelect');
+const pinInput = document.getElementById('pinInput');
+const loginButton = document.getElementById('loginButton');
+const uid = select.value;
+const selectedOption = select.options[select.selectedIndex];
+const name = selectedOption ? (selectedOption.dataset.name || selectedOption.textContent || '') : '';
+let pin = pinInput.value.trim();
+document.getElementById('loginError').style.display = 'none';
+pendingLoginError = '';
+if (!uid) { setLoginError('Seleziona il tuo nome.'); return; }
+if (!/^\d{4}$/.test(pin)) {
+pinInput.value = '';
+pin = '';
+setLoginError('Il PIN deve essere di 4 cifre.');
+return;
+}
+if (!isPinAuthConfigured()) {
+pinInput.value = '';
+pin = '';
+setLoginError('Servizio di accesso PIN non ancora configurato. Avvisa Matteo.');
+return;
+}
+loginInProgress = true;
+loginButton.disabled = true;
+loginButton.textContent = 'Accesso in corso…';
+pendingSelectedUid = uid;
+try {
+const controller = new AbortController();
+const timeoutId = setTimeout(() => controller.abort(), 15000);
+let response;
+try {
+response = await fetch(DRIVER_PIN_AUTH_URL, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ uid, name, pin }),
+credentials: 'omit',
+cache: 'no-store',
+referrerPolicy: 'no-referrer',
+signal: controller.signal
+});
+} finally {
+clearTimeout(timeoutId);
+pin = '';
+pinInput.value = '';
+}
+if (!response.ok) {
+pendingSelectedUid = null;
+setLoginError('Nome o PIN non corretti. Riprova.');
+return;
+}
+const data = await response.json().catch(() => null);
+const customToken = data && typeof data.customToken === 'string' ? data.customToken : '';
+if (!customToken) {
+pendingSelectedUid = null;
+setLoginError('Accesso non riuscito. Riprova tra poco.');
+return;
+}
+await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+await auth.signInWithCustomToken(customToken);
+// Da qui prosegue onAuthStateChanged: verifica claim driver e profilo attivo.
+} catch (e) {
+pendingSelectedUid = null;
+setLoginError('Accesso non riuscito. Controlla la connessione e riprova.');
+} finally {
+pin = '';
+pinInput.value = '';
+loginInProgress = false;
+loginButton.disabled = false;
+loginButton.textContent = 'Accedi';
+}
+}
+
+async function verifyDriverSession(user) {
+const tokenResult = await user.getIdTokenResult();
+if (!tokenResult || !tokenResult.claims || tokenResult.claims.driver !== true) return null;
+if (pendingSelectedUid && user.uid !== pendingSelectedUid) return null;
+const snap = await db.ref('drivers/' + user.uid).once('value');
+const profile = snap.val();
+if (!profile || profile.active !== true) return null;
+const name = typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim() : 'Fattorino';
+return { uid: user.uid, name };
+}
+
+async function handleAuthState(user) {
+const gen = ++authGeneration;
+if (user && !user.isAnonymous) {
+let driver = null;
+try {
+driver = await verifyDriverSession(user);
+} catch (e) {
+driver = null;
+}
+if (gen !== authGeneration) return;
+pendingSelectedUid = null;
+if (driver) {
+pendingLoginError = '';
+currentDriver = driver;
 enterApp();
 } else {
-document.getElementById('loginError').style.display = 'block';
-document.getElementById('pinInput').value = '';
+pendingLoginError = 'Accesso non autorizzato. Riprova o avvisa Matteo.';
+currentDriver = null;
+enteredUid = null;
+detachListeners();
+try { await auth.signOut(); } catch (e) {}
+if (gen === authGeneration) showLoginScreen(pendingLoginError);
 }
-} catch(e) { showToast('❌ Errore di connessione'); }
+return;
+}
+// Nessuna sessione fattorino: schermata di login + directory.
+if (currentDriver) {
+currentDriver = null;
+enteredUid = null;
+detachListeners();
+poolCache = {};
+assignedCache = {};
+claimedCache = {};
+declinesSet = new Set();
+myClaimKeys = new Set();
+claimKnownOwn = new Map();
+}
+showLoginScreen(pendingLoginError);
+if (!user) await ensureAnonymousSession();
+if (gen !== authGeneration) return;
+if (!currentDriver) await loadDriverDirectory();
 }
 
 async function enterApp() {
+if (!currentDriver) return;
 document.getElementById('loginScreen').style.display = 'none';
 document.getElementById('mainApp').style.display = 'block';
 document.getElementById('driverNameDisplay').textContent = 'Ciao, ' + currentDriver.name;
 selectDriverTab(currentTab || 'myActive');
+if (enteredUid === currentDriver.uid) {
+renderOrders();
+return;
+}
+enteredUid = currentDriver.uid;
 initNotificationSound();
-await ensureAuth();
 requestWakeLock();
 updatePushBanner();
-if (Notification.permission === 'granted') await registerFCMToken();
-loadSettings();
-await setupOptimizedListeners();
+if ('Notification' in window && Notification.permission === 'granted') registerFCMToken();
+setupListeners();
 }
-
-window.addEventListener('DOMContentLoaded', () => {
-const saved = localStorage.getItem('driver_logged_in');
-if (saved) {
-try {
-currentDriver = JSON.parse(saved);
-if (currentDriver && currentDriver.pin && currentDriver.name) { enterApp(); return; }
-} catch(e) {}
-}
-document.getElementById('pinInput').focus();
-});
-
-document.getElementById('pinInput').addEventListener('keypress', e => { if (e.key === 'Enter') checkPin(); });
 
 async function logout() {
 if (!await showConfirm('Uscire?', 'Vuoi effettuare il logout?')) return;
+await performLogout();
+}
+
+async function performLogout() {
+const uid = currentDriver ? currentDriver.uid : (auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser.uid : null);
 detachListeners();
-ordersCache = {};
-lastNotifiedOrderId = null;
-localStorage.removeItem('driver_logged_in');
+poolCache = {};
+assignedCache = {};
+claimedCache = {};
+declinesSet = new Set();
+myClaimKeys = new Set();
+claimKnownOwn = new Map();
+notifiedTags = new Set();
 currentDriver = null;
-document.getElementById('mainApp').style.display = 'none';
-document.getElementById('loginScreen').style.display = 'flex';
+enteredUid = null;
+pendingLoginError = '';
 document.getElementById('pinInput').value = '';
-document.getElementById('loginError').style.display = 'none';
+if (uid) {
+try { await db.ref('drivers/' + uid + '/fcmToken').remove(); } catch (e) {}
+}
+try { await auth.signOut(); } catch (e) {}
+showLoginScreen('');
 if (wakeLock) {
 try { await wakeLock.release(); } catch (e) {}
 wakeLock = null;
 }
+// onAuthStateChanged ricarica la directory con sessione anonima temporanea.
 }
 
-function loadSettings() {
-if (activeSettingsRef) activeSettingsRef.off();
-activeSettingsRef = db.ref('settings');
-activeSettingsRef.on('value', snap => {
+function loadSettings(gen) {
+settingsRef = db.ref('settings');
+settingsRef.on('value', snap => {
+if (gen !== listenerGeneration) return;
 if (snap.exists()) {
 const s = snap.val();
 if (s.pizzeriaLat) pizzeriaSettings.lat = parseFloat(s.pizzeriaLat);
@@ -494,78 +777,232 @@ if (s.pizzeriaLng) pizzeriaSettings.lng = parseFloat(s.pizzeriaLng);
 });
 }
 
-async function setupOptimizedListeners() {
-await ensureAuth();
+function attachClaimedOrderListener(key, gen) {
+if (claimOrderRefs.has(key)) return;
+const ref = db.ref('ordini/' + key);
+claimOrderRefs.set(key, ref);
+ref.on('value', snap => {
+if (gen !== listenerGeneration || !currentDriver) return;
+if (!snap.exists()) {
+delete claimedCache[key];
+forgetClaimKey(key);
+renderOrders();
+return;
+}
+const order = { id: snap.key, ...snap.val() };
+if (order.assignedDriverUid && order.assignedDriverUid !== currentDriver.uid) {
+// Riassegnato da Matteo a un altro fattorino: non è più mio.
+delete claimedCache[key];
+forgetClaimKey(key);
+renderOrders();
+return;
+}
+claimedCache[key] = order;
+if (['delivered', 'annullato', 'rifiutato'].includes(order.status)) {
+// Consegnato: resta nello storico tramite la query assignedDriverUid
+// (in picked viene scritto assignedDriverUid=self). Annullato/rifiutato: fuori.
+forgetClaimKey(key, true);
+}
+renderOrders();
+}, () => {
+// Lettura negata: claim non più valido o ordine non più mio.
+delete claimedCache[key];
+forgetClaimKey(key);
+renderOrders();
+});
+}
+
+function forgetClaimKey(key, keepCachedOrder) {
+myClaimKeys.delete(key);
+claimKnownOwn.delete(key);
+const ref = claimOrderRefs.get(key);
+if (ref) {
+ref.off();
+claimOrderRefs.delete(key);
+}
+if (!keepCachedOrder) delete claimedCache[key];
+saveStoredClaimKeys();
+}
+
+// Verifica se deliveryClaims/<key> è un claim proprio.
+// Lettura consentita dalle regole solo al proprietario: un errore
+// significa claim assente oppure di un altro fattorino.
+async function checkOwnClaim(key) {
+if (!currentDriver) return false;
+try {
+const snap = await db.ref('deliveryClaims/' + key).once('value');
+const own = snap.exists() && snap.val() && snap.val().uid === currentDriver.uid;
+claimKnownOwn.set(key, own);
+return own;
+} catch (e) {
+claimKnownOwn.set(key, false);
+return false;
+}
+}
+
+async function discoverOwnClaims(gen) {
+const uid = currentDriver.uid;
+const candidates = loadStoredClaimKeys(uid);
+// Se le regole consentono la query sui propri claim, ritrova anche quelli
+// creati da un altro dispositivo; altrimenti si usano le chiavi locali.
+try {
+const snap = await db.ref('deliveryClaims').orderByChild('uid').equalTo(uid).once('value');
+snap.forEach(child => candidates.add(child.key));
+} catch (e) {}
+for (const key of Array.from(candidates)) {
+if (gen !== listenerGeneration || !currentDriver || currentDriver.uid !== uid) return;
+const own = await checkOwnClaim(key);
+if (gen !== listenerGeneration || !currentDriver || currentDriver.uid !== uid) return;
+if (own) {
+myClaimKeys.add(key);
+attachClaimedOrderListener(key, gen);
+} else {
+myClaimKeys.delete(key);
+}
+}
+saveStoredClaimKeys();
+renderOrders();
+}
+
+function setupListeners() {
 if (!currentDriver) return;
 detachListeners();
 const gen = listenerGeneration;
-const driverPin = currentDriver.pin;
-const ordersQuery = db.ref('ordini').orderByChild('timestamp').limitToLast(40);
-activeOrdersQuery = ordersQuery;
+const uid = currentDriver.uid;
+myClaimKeys = loadStoredClaimKeys(uid);
+loadSettings(gen);
 
-const snap = await ordersQuery.once('value');
-if (gen !== listenerGeneration || !currentDriver || currentDriver.pin !== driverPin) return;
-
-ordersCache = {};
-snap.forEach(c => {
-const o = { id: c.key, ...c.val() };
-if (!o.assignedDriver || o.assignedDriver === driverPin) ordersCache[c.key] = o;
-});
-renderOrders();
-
-ordersQuery.on('child_added', snap => {
-if (gen !== listenerGeneration || !currentDriver || currentDriver.pin !== driverPin) return;
-const o = { id: snap.key, ...snap.val() };
-if (!o.assignedDriver || o.assignedDriver === driverPin) {
-const isNewAvailable = !ordersCache[snap.key] && !o.assignedDriver && o.type?.toLowerCase() === 'delivery' && ['new', 'accettato', 'preparing', 'delayed', 'ready'].includes(o.status);
-ordersCache[snap.key] = o;
-renderOrders();
-if (isNewAvailable) playNotification('🍕 Nuovo Ordine Disponibile', `${o.orderId || o.id} - ${o.customerName || 'Cliente'}`, o.id);
-}
-});
-
-ordersQuery.on('child_changed', snap => {
-if (gen !== listenerGeneration || !currentDriver || currentDriver.pin !== driverPin) return;
-const o = { id: snap.key, ...snap.val() };
-if (o.assignedDriver && o.assignedDriver !== driverPin) {
-if (ordersCache[snap.key]) { delete ordersCache[snap.key]; renderOrders(); }
+// Profilo: se Matteo disattiva il fattorino, la sessione si chiude.
+profileRef = db.ref('drivers/' + uid);
+profileRef.on('value', snap => {
+if (gen !== listenerGeneration || !currentDriver || currentDriver.uid !== uid) return;
+const profile = snap.val();
+if (!profile || profile.active !== true) {
+showToast('⚠️ Account fattorino disattivato');
+performLogout();
 return;
 }
-const wasAvailable = ordersCache[snap.key] && !ordersCache[snap.key].assignedDriver && ['new', 'accettato', 'preparing', 'delayed'].includes(ordersCache[snap.key].status);
-const isNowReady = !o.assignedDriver && o.type?.toLowerCase() === 'delivery' && o.status === 'ready';
-ordersCache[snap.key] = o;
-renderOrders();
-if (wasAvailable && isNowReady) playNotification('🍕 Ordine Pronto per Consegna!', `${o.orderId || o.id} - ${o.customerName || 'Cliente'}`, o.id + '_ready');
+if (typeof profile.name === 'string' && profile.name.trim() && profile.name.trim() !== currentDriver.name) {
+currentDriver.name = profile.name.trim();
+document.getElementById('driverNameDisplay').textContent = 'Ciao, ' + currentDriver.name;
+}
 });
 
-ordersQuery.on('child_removed', snap => {
-if (gen !== listenerGeneration || !currentDriver) return;
-if (ordersCache[snap.key]) { delete ordersCache[snap.key]; renderOrders(); }
+// Rifiuti personali: nascondono la consegna solo a questo fattorino.
+declinesRef = db.ref('driverDeclines/' + uid);
+declinesRef.on('value', snap => {
+if (gen !== listenerGeneration || !currentDriver || currentDriver.uid !== uid) return;
+declinesSet = new Set(snap.exists() ? Object.keys(snap.val() || {}) : []);
+renderOrders();
 });
+
+// Pool consegne disponibili (dati minimi) anche durante la preparazione.
+poolRef = db.ref('deliveryPool');
+poolRef.on('value', snap => {
+if (gen !== listenerGeneration || !currentDriver || currentDriver.uid !== uid) return;
+const nextPool = {};
+snap.forEach(child => {
+const entry = { id: child.key, ...child.val() };
+if (POOL_STATUSES.includes(entry.status) && (!entry.type || String(entry.type).toLowerCase() === 'delivery')) {
+nextPool[child.key] = entry;
+}
+});
+const isInitial = !poolInitialized;
+poolCache = nextPool;
+poolInitialized = true;
+if (!isInitial) {
+Object.values(poolCache).forEach(entry => {
+const previousStatus = knownPoolStatus.get(entry.id);
+const visibleToMe = !declinesSet.has(entry.id) && !myClaimKeys.has(entry.id) && !assignedCache[entry.id];
+if (visibleToMe && previousStatus === undefined) {
+playNotification('🍕 Nuova consegna disponibile', `${entry.orderId || entry.id} - ${statusLabel(entry)}`, `pool:${entry.id}:${entry.status}`);
+} else if (visibleToMe && entry.status === 'ready' && previousStatus !== 'ready') {
+playNotification('🍕 Ordine Pronto per Consegna!', `${entry.orderId || entry.id} - Pronto`, `pool:${entry.id}:ready`);
+}
+});
+}
+knownPoolStatus = new Map(Object.values(poolCache).map(entry => [entry.id, entry.status]));
+renderOrders();
+});
+
+// Mie consegne assegnate (da Matteo o sincronizzate dopo il claim).
+assignedQuery = db.ref('ordini').orderByChild('assignedDriverUid').equalTo(uid);
+assignedQuery.on('value', snap => {
+if (gen !== listenerGeneration || !currentDriver || currentDriver.uid !== uid) return;
+const nextAssigned = {};
+snap.forEach(child => {
+nextAssigned[child.key] = { id: child.key, ...child.val() };
+});
+const isInitial = !assignedInitialized;
+assignedCache = nextAssigned;
+assignedInitialized = true;
+if (!isInitial) {
+Object.values(assignedCache).forEach(order => {
+if (!knownAssignedKeys.has(order.id) && MY_ACTIVE_STATUSES.includes(order.status) && !myClaimKeys.has(order.id)) {
+playNotification('🛵 Ordine assegnato a te', `${order.orderId || order.id} - ${order.customerName || 'Cliente'}`, `assigned:${order.id}`);
+}
+});
+}
+knownAssignedKeys = new Set(Object.keys(assignedCache));
+// Per gli ordini assegnati serve sapere se esiste anche un claim proprio
+// (per il rilascio multi-path corretto).
+Object.keys(assignedCache).forEach(key => {
+if (!claimKnownOwn.has(key)) checkOwnClaim(key);
+});
+renderOrders();
+});
+
+discoverOwnClaims(gen);
+renderOrders();
+}
+
+function mergedMyOrders() {
+const merged = {};
+Object.values(assignedCache).forEach(order => { merged[order.id] = order; });
+Object.values(claimedCache).forEach(order => { merged[order.id] = order; });
+return Object.values(merged);
+}
+
+function availablePoolEntries() {
+return Object.values(poolCache).filter(entry =>
+POOL_STATUSES.includes(entry.status) &&
+!declinesSet.has(entry.id) &&
+!myClaimKeys.has(entry.id) &&
+!assignedCache[entry.id] &&
+!claimedCache[entry.id]
+).sort((a, b) => (a.timestamp || a.readyAt || 0) - (b.timestamp || b.readyAt || 0));
+}
+
+function statusLabel(order) {
+const labels = {
+'new': '🆕 Nuovo',
+'accettato': '✅ Accettato',
+'preparing': '🍕 In Preparazione',
+'delayed': `⏰ Ritardo (${parseInt(order.delayMinutes, 10) || 10}m)`,
+'ready': '✅ Pronto',
+'picked': '📦 Ritirato',
+'delivering': '🛵 In Consegna',
+'delivered': '🎉 Consegnato'
+};
+return labels[order.status] || order.status || '';
 }
 
 function renderOrders() {
 if (!currentDriver) return;
 const hiddenSet = getHiddenOrdersSet();
-const allOrders = Object.values(ordersCache).filter(o => !hiddenSet.has(o.id));
+const myOrders = mergedMyOrders().filter(o => !hiddenSet.has(o.id));
 const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
 const todayTimestamp = todayStart.getTime();
 
-const myActive = allOrders.filter(o =>
-o.type?.toLowerCase() === 'delivery' &&
-o.assignedDriver === currentDriver.pin &&
-['picked', 'delivering', 'ready', 'preparing', 'delayed', 'accettato'].includes(o.status)
+const myActive = myOrders.filter(o =>
+(!o.type || String(o.type).toLowerCase() === 'delivery') &&
+MY_ACTIVE_STATUSES.includes(o.status)
 ).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
 
-const available = allOrders.filter(o =>
-o.type?.toLowerCase() === 'delivery' &&
-!o.assignedDriver &&
-['new', 'accettato', 'preparing', 'delayed', 'ready'].includes(o.status)
-).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+const available = availablePoolEntries();
 
-const deliveredToday = allOrders.filter(o =>
-o.type?.toLowerCase() === 'delivery' &&
-o.assignedDriver === currentDriver.pin &&
+const deliveredToday = myOrders.filter(o =>
+(!o.type || String(o.type).toLowerCase() === 'delivery') &&
 o.status === 'delivered' &&
 (o.deliveredAt || o.timestamp || 0) >= todayTimestamp
 ).sort((a, b) => (b.deliveredAt || b.timestamp || 0) - (a.deliveredAt || a.timestamp || 0));
@@ -583,28 +1020,40 @@ else myActiveEl.innerHTML = myActive.map(o => renderOrderCard(o, 'my')).join('')
 
 const availableEl = document.getElementById('availableOrdersList');
 if (!available.length) availableEl.innerHTML = '<div class="empty-state"><i class="fas fa-hourglass-half"></i><p>Nessun ordine disponibile al momento.</p></div>';
-else availableEl.innerHTML = available.map(o => renderOrderCard(o, 'available')).join('');
+else availableEl.innerHTML = available.map(o => renderPoolCard(o)).join('');
 
 const deliveredEl = document.getElementById('deliveredTodayOrdersList');
 if (!deliveredToday.length) deliveredEl.innerHTML = '<div class="empty-state"><i class="fas fa-check"></i><p>Nessuna consegna completata oggi.</p></div>';
 else deliveredEl.innerHTML = deliveredToday.map(o => renderOrderCard(o, 'delivered')).join('');
 }
 
+// Card del pool: solo dati minimi, niente nome/telefono/indirizzo/note
+// finché la consegna non viene presa in carico.
+function renderPoolCard(entry) {
+const baseTime = entry.timestamp || entry.readyAt || 0;
+const timeStr = baseTime ? new Date(baseTime).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : '';
+const statusClass = `status-${entry.status || 'preparing'}`;
+const itemCount = parseInt(entry.itemCount, 10);
+const distanceKm = parseFloat(entry.deliveryDistanceKm);
+const durationMin = parseFloat(entry.deliveryDurationMin);
+let infoRows = '';
+if (!isNaN(itemCount)) infoRows += `<div><i class="fas fa-pizza-slice"></i> ${itemCount} ${itemCount === 1 ? 'articolo' : 'articoli'}</div>`;
+if (!isNaN(distanceKm)) infoRows += `<div><i class="fas fa-route"></i> ${distanceKm.toFixed(1).replace('.', ',')} km${!isNaN(durationMin) ? ` · circa ${Math.round(durationMin)} min` : ''}</div>`;
+if (entry.area) infoRows += `<div><i class="fas fa-map-marker-alt"></i> Zona: <strong>${sanitize(entry.area)}</strong></div>`;
+if (entry.scheduledTime) infoRows += `<div><i class="fas fa-clock"></i> Orario richiesto: <strong>${sanitize(entry.scheduledTime)}</strong></div>`;
+if (entry.paymentMethod) infoRows += `<div><i class="fas fa-money-bill-wave"></i> Pagamento: <strong>${sanitize(entry.paymentMethod)}</strong></div>`;
+return `<div class="order-card available">
+<div class="order-header"><span class="order-id">${sanitize(entry.orderId || entry.id)}${timeStr ? ` <span style="color:#8a7a5a;font-size:0.75rem;font-weight:400;">(${timeStr})</span>` : ''}</span><span class="order-status ${statusClass}">${sanitize(statusLabel(entry))}</span></div>
+<div class="order-info">${infoRows}</div>
+<div class="order-total"><span>Totale da incassare</span><span>€${(parseFloat(entry.finalTotal) || 0).toFixed(2)}</span></div>
+<div class="order-actions"><button class="btn-action btn-accept" onclick="acceptOrder('${entry.id}')"><i class="fas fa-check-circle"></i> ACCETTA ORDINE</button><button class="btn-action btn-abandon" onclick="declineOrder('${entry.id}')"><i class="fas fa-times"></i> Rifiuta questa consegna</button></div></div>`;
+}
+
 function renderOrderCard(order, mode) {
 const dt = new Date(order.timestamp || 0);
 const timeStr = dt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-const statusLabels = {
-'new': '🆕 Nuovo',
-'accettato': '✅ Accettato',
-'preparing': '🍕 In Preparazione',
-'delayed': `⏰ Ritardo (${order.delayMinutes || 10}m)`,
-'ready': '✅ Pronto',
-'picked': '📦 Ritirato',
-'delivering': '🛵 In Consegna',
-'delivered': '🎉 Consegnato'
-};
 const statusClass = `status-${order.status || 'preparing'}`;
-const statusText = statusLabels[order.status] || order.status;
+const statusText = statusLabel(order);
 
 let itemsHtml = '';
 if (order.items && Array.isArray(order.items)) {
@@ -634,18 +1083,18 @@ itemsHtml += `<div class="order-item-row"><span>${sanitize(i.name || '')} x${q}<
 const cleanPhone = (order.customerPhone || '').replace(/\D/g, '');
 const phoneBtn = cleanPhone ? `<a href="tel:${cleanPhone}" class="btn-action btn-phone"><i class="fas fa-phone"></i> Chiama ${sanitize(order.customerName || 'Cliente')}</a>` : '';
 const safeAddressEncoded = encodeURIComponent(order.address || '').replace(/'/g, '%27');
-const mapsBtn = order.address ? `<button class="btn-action btn-maps" onclick="openMaps('${safeAddressEncoded}', ${order.customerLat || 'null'}, ${order.customerLng || 'null'})"><i class="fas fa-map-marked-alt"></i> Apri su Maps</button>` : '';
+const lat = parseFloat(order.customerLat);
+const lng = parseFloat(order.customerLng);
+const mapsBtn = order.address ? `<button class="btn-action btn-maps" onclick="openMaps('${safeAddressEncoded}', ${isNaN(lat) ? 'null' : lat}, ${isNaN(lng) ? 'null' : lng})"><i class="fas fa-map-marked-alt"></i> Apri su Maps</button>` : '';
 
 let actionsHtml = '';
-if (mode === 'available') {
-actionsHtml = `<button class="btn-action btn-accept" onclick="acceptOrder('${order.id}')"><i class="fas fa-check-circle"></i> ACCETTA ORDINE</button>`;
-} else if (mode === 'my') {
-if (order.status === 'preparing' || order.status === 'delayed' || order.status === 'accettato' || order.status === 'new') {
+if (mode === 'my') {
+if (POOL_STATUSES.includes(order.status) && order.status !== 'ready') {
 actionsHtml = `<div style="text-align:center;color:var(--warning);font-size:0.8rem;padding:6px;background:rgba(251,191,36,0.1);border-radius:8px;">🍕 Ordine in preparazione in pizzeria...</div>${mapsBtn}${phoneBtn}<button class="btn-action btn-abandon" onclick="abandonOrder('${order.id}')"><i class="fas fa-times"></i> Abbandona Ordine</button>`;
 } else if (order.status === 'ready') {
 actionsHtml = `<button class="btn-action btn-pick" onclick="markPicked('${order.id}')"><i class="fas fa-box"></i> RITIRATO IN PIZZERIA</button>${mapsBtn}${phoneBtn}<button class="btn-action btn-abandon" onclick="abandonOrder('${order.id}')"><i class="fas fa-times"></i> Abbandona Ordine</button>`;
 } else if (order.status === 'picked') {
-actionsHtml = `<button class="btn-action btn-delivering" onclick="markDelivering('${order.id}')"><i class="fas fa-motorcycle"></i> IN CONSEGNA</button><button class="btn-action btn-deliver" onclick="markDelivered('${order.id}')"><i class="fas fa-check-double"></i> CONFERMA CONSEGNA</button>${mapsBtn}${phoneBtn}`;
+actionsHtml = `<button class="btn-action btn-delivering" onclick="markDelivering('${order.id}')"><i class="fas fa-motorcycle"></i> IN CONSEGNA</button>${mapsBtn}${phoneBtn}`;
 } else if (order.status === 'delivering') {
 actionsHtml = `<button class="btn-action btn-deliver" onclick="markDelivered('${order.id}')"><i class="fas fa-check-double"></i> CONFERMA CONSEGNA</button>${mapsBtn}${phoneBtn}`;
 }
@@ -654,72 +1103,188 @@ const delTime = order.deliveredAt ? new Date(order.deliveredAt).toLocaleTimeStri
 actionsHtml = `<div style="text-align:center;color:#60a5fa;font-size:0.8rem;padding:4px;">✅ Consegnato alle ${delTime}</div><button class="btn-action btn-delete-completed" onclick="deleteCompletedOrder('${order.id}', '${sanitize(order.orderId || order.id)}')"><i class="fas fa-trash"></i> Elimina Ordine Completo</button>`;
 }
 
-return `<div class="order-card ${mode === 'my' ? 'my-order' : (mode === 'available' ? 'available' : '')}">
-<div class="order-header"><span class="order-id">${order.orderId || order.id} <span style="color:#8a7a5a;font-size:0.75rem;font-weight:400;">(${timeStr})</span></span><span class="order-status ${statusClass}">${statusText}</span></div>
+const claimedNote = mode === 'my' && !order.assignedDriverUid
+? '<div style="color:var(--success);margin-top:4px;"><i class="fas fa-check-circle"></i> <strong>Presa in carico da te</strong></div>'
+: '';
+
+return `<div class="order-card ${mode === 'my' ? 'my-order' : ''}">
+<div class="order-header"><span class="order-id">${sanitize(order.orderId || order.id)} <span style="color:#8a7a5a;font-size:0.75rem;font-weight:400;">(${timeStr})</span></span><span class="order-status ${statusClass}">${sanitize(statusText)}</span></div>
 <div class="order-customer"><i class="fas fa-user" style="color:var(--gold);margin-right:6px;"></i>${sanitize(order.customerName || 'N/A')}</div>
-<div class="order-info"><div><i class="fas fa-map-marker-alt"></i> <strong>${sanitize(order.address || 'Indirizzo non specificato')}</strong></div>${order.scheduledTime ? `<div><i class="fas fa-clock"></i> Orario richiesto: <strong>${sanitize(order.scheduledTime)}</strong></div>` : ''}${order.notes ? `<div style="color:var(--warning);margin-top:4px;"><i class="fas fa-sticky-note"></i> <strong>Note:</strong> ${sanitize(order.notes)}</div>` : ''}</div>
+<div class="order-info"><div><i class="fas fa-map-marker-alt"></i> <strong>${sanitize(order.address || 'Indirizzo non specificato')}</strong></div>${order.scheduledTime ? `<div><i class="fas fa-clock"></i> Orario richiesto: <strong>${sanitize(order.scheduledTime)}</strong></div>` : ''}${order.notes ? `<div style="color:var(--warning);margin-top:4px;"><i class="fas fa-sticky-note"></i> <strong>Note:</strong> ${sanitize(order.notes)}</div>` : ''}${claimedNote}</div>
 <div class="order-items">${itemsHtml}</div>
 <div class="order-total"><span>Totale da incassare</span><span>€${(parseFloat(order.finalTotal) || 0).toFixed(2)}</span></div>
 <div class="order-actions">${actionsHtml}</div></div>`;
 }
 
+// Presa in carico atomica: crea deliveryClaims/<key> solo se assente.
+// Le regole rifiutano la scrittura se il claim esiste già (altro fattorino),
+// se l'ordine è già assegnato o se non è più in uno stato del pool.
 async function acceptOrder(orderId) {
 if (!currentDriver) return;
-await ensureAuth();
-const orderRef = db.ref('ordini/' + orderId);
+const entry = poolCache[orderId];
+if (!entry || !POOL_STATUSES.includes(entry.status)) {
+showToast('⚠️ Ordine non più disponibile!');
+renderOrders();
+return;
+}
 try {
-const result = await orderRef.transaction(order => {
-if (!order) return;
-if (order.assignedDriver || ['annullato', 'rifiutato', 'delivered', 'preorder'].includes(order.status)) return;
-order.assignedDriver = currentDriver.pin;
-order.assignedName = currentDriver.name;
-order.assignedAt = Date.now();
-return order;
+await db.ref('deliveryClaims/' + orderId).set({
+uid: currentDriver.uid,
+claimedAt: firebase.database.ServerValue.TIMESTAMP
 });
-if (result.committed) { showToast('✅ Ordine assegnato a te!'); renderOrders(); }
-else { showToast('⚠️ Ordine non più disponibile!'); }
-} catch(e) { showToast('❌ Errore durante l\'accettazione'); }
+} catch (e) {
+// Potrebbe essere un claim già creato da me in un tentativo precedente
+// con risposta persa: verifica prima di dichiararla presa da altri.
+const own = await checkOwnClaim(orderId);
+if (!own) {
+showToast('⚠️ Già presa da un altro fattorino');
+renderOrders();
+return;
+}
+}
+claimKnownOwn.set(orderId, true);
+myClaimKeys.add(orderId);
+saveStoredClaimKeys();
+attachClaimedOrderListener(orderId, listenerGeneration);
+showToast('✅ Ordine assegnato a te!');
+renderOrders();
 }
 
+// Rifiuto personale: nasconde la consegna solo a questo fattorino,
+// senza cambiare ordine o pool per gli altri.
+async function declineOrder(orderId) {
+if (!currentDriver) return;
+if (!await showConfirm('Rifiutare questa consegna?', 'Non la vedrai più tu, ma resterà disponibile per gli altri fattorini.', true)) return;
+declinesSet.add(orderId);
+renderOrders();
+try {
+await db.ref('driverDeclines/' + currentDriver.uid + '/' + orderId).set({
+declinedAt: firebase.database.ServerValue.TIMESTAMP
+});
+showToast('↩️ Consegna rifiutata');
+} catch (e) {
+declinesSet.delete(orderId);
+renderOrders();
+showToast('❌ Errore, riprova');
+}
+}
+
+// Rilascio solo prima di picked: azzera l'assegnazione e cancella il
+// claim proprio con un unico update multi-path. Vengono inclusi solo i
+// path realmente presenti (assegnazione sincronizzata e/o claim proprio),
+// perché cancellare un claim assente verrebbe rifiutato dalle regole.
 async function abandonOrder(orderId) {
+if (!currentDriver) return;
+const order = claimedCache[orderId] || assignedCache[orderId];
+if (!order || !POOL_STATUSES.includes(order.status)) {
+showToast('⚠️ Non puoi più rilasciare questo ordine');
+return;
+}
 if (!await showConfirm('Abbandonare Ordine?', 'L\'ordine tornerà disponibile per gli altri fattorini.', true)) return;
 try {
-await ensureAuth();
-await db.ref('ordini/' + orderId).update({ assignedDriver: null, assignedName: null, assignedAt: null });
+// Riverifica sempre: il claim potrebbe essere già stato rimosso
+// dal Raspberry/admin dopo la sincronizzazione dell'assegnazione.
+const ownClaim = await checkOwnClaim(orderId);
+const updates = {};
+if (order.assignedDriverUid === currentDriver.uid) {
+updates['ordini/' + orderId + '/assignedDriverUid'] = null;
+updates['ordini/' + orderId + '/assignedName'] = null;
+updates['ordini/' + orderId + '/assignedAt'] = null;
+}
+if (ownClaim) {
+updates['deliveryClaims/' + orderId] = null;
+}
+if (!Object.keys(updates).length) {
+showToast('⚠️ Ordine non più tuo');
+forgetClaimKey(orderId);
+renderOrders();
+return;
+}
+await db.ref().update(updates);
+forgetClaimKey(orderId);
+delete assignedCache[orderId];
 showToast('↩️ Ordine rilasciato');
-} catch(e) { showToast('❌ Errore'); }
+renderOrders();
+} catch (e) {
+showToast('❌ Errore durante il rilascio');
+}
+}
+
+function ownOrderOrToast(orderId, expectedStatus) {
+if (!currentDriver) return null;
+const order = claimedCache[orderId] || assignedCache[orderId];
+if (!order || order.status !== expectedStatus) {
+showToast('⚠️ Stato ordine cambiato, controlla la lista');
+renderOrders();
+return null;
+}
+if (order.assignedDriverUid && order.assignedDriverUid !== currentDriver.uid) {
+showToast('⚠️ Ordine assegnato a un altro fattorino');
+return null;
+}
+if (!order.assignedDriverUid && claimKnownOwn.get(orderId) !== true) {
+showToast('⚠️ Presa in carico non verificata, riprova tra poco');
+return null;
+}
+return order;
 }
 
 async function markPicked(orderId) {
+const order = ownOrderOrToast(orderId, 'ready');
+if (!order) return;
 if (!await showConfirm('Confermi il ritiro?', 'Hai ritirato l\'ordine in pizzeria?')) return;
+if (!order.assignedDriverUid && !(await checkOwnClaim(orderId))) {
+showToast('⚠️ Presa in carico non più valida');
+forgetClaimKey(orderId);
+renderOrders();
+return;
+}
 try {
-await ensureAuth();
-await db.ref('ordini/' + orderId).update({ status: 'picked', pickedAt: Date.now() });
+const updates = { status: 'picked', pickedAt: firebase.database.ServerValue.TIMESTAMP };
+// Se il claim non è ancora stato sincronizzato dal Raspberry/admin,
+// l'assegnazione viene scritta qui (consentito solo con claim proprio).
+if (!order.assignedDriverUid) updates.assignedDriverUid = currentDriver.uid;
+await db.ref('ordini/' + orderId).update(updates);
 showToast('📦 Ordine segnato come RITIRATO');
-} catch(e) { showToast('❌ Errore'); }
+} catch (e) {
+showToast('❌ Errore');
+}
 }
 
 async function markDelivering(orderId) {
+const order = ownOrderOrToast(orderId, 'picked');
+if (!order) return;
 try {
-await ensureAuth();
-await db.ref('ordini/' + orderId).update({ status: 'delivering', deliveringAt: Date.now() });
+await db.ref('ordini/' + orderId).update({
+status: 'delivering',
+deliveringAt: firebase.database.ServerValue.TIMESTAMP
+});
 showToast('🛵 Sei IN CONSEGNA!');
-} catch(e) { showToast('❌ Errore'); }
+} catch (e) {
+showToast('❌ Errore');
+}
 }
 
 async function markDelivered(orderId) {
+const order = ownOrderOrToast(orderId, 'delivering');
+if (!order) return;
 if (!await showConfirm('Confermi la consegna?', 'Hai consegnato l\'ordine al cliente?')) return;
 try {
-await ensureAuth();
-await db.ref('ordini/' + orderId).update({ status: 'delivered', deliveredAt: Date.now() });
+await db.ref('ordini/' + orderId).update({
+status: 'delivered',
+deliveredAt: firebase.database.ServerValue.TIMESTAMP
+});
 showToast('🎉 Ordine CONSEGNATO!');
-} catch(e) { showToast('❌ Errore'); }
+} catch (e) {
+showToast('❌ Errore');
+}
 }
 
 async function deleteCompletedOrder(orderId, displayCode) {
 if (!currentDriver) return;
-const cachedOrder = ordersCache[orderId];
-if (!cachedOrder || cachedOrder.status !== 'delivered' || cachedOrder.assignedDriver !== currentDriver.pin) {
+const cachedOrder = assignedCache[orderId] || claimedCache[orderId];
+if (!cachedOrder || cachedOrder.status !== 'delivered' ||
+(cachedOrder.assignedDriverUid && cachedOrder.assignedDriverUid !== currentDriver.uid)) {
 showToast('⚠️ Puoi eliminare solo i tuoi ordini consegnati');
 return;
 }
@@ -742,11 +1307,20 @@ url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a
 window.open(url, '_blank');
 }
 
+document.getElementById('pinInput').addEventListener('input', e => {
+e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+});
+document.getElementById('pinInput').addEventListener('keypress', e => { if (e.key === 'Enter') loginDriver(); });
+
+auth.onAuthStateChanged(user => {
+handleAuthState(user);
+});
+
 document.addEventListener('visibilitychange', async () => {
 if (document.visibilityState === 'visible') {
 await requestWakeLock();
 updatePushBanner();
-if (ordersCache) renderOrders();
+if (currentDriver) renderOrders();
 }
 });
 </script>
