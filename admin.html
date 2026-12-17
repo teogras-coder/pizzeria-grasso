@@ -948,7 +948,7 @@ async function syncAdminPushToken() {
       const data = payload && payload.data ? payload.data : {};
       const notif = payload && payload.notification ? payload.notification : {};
       if (data.role !== 'admin' && data.type !== 'admin_order') return;
-      playAdminNotification(notif.title || data.title || '🆕 Nuovo ordine', notif.body || data.body || '', data.tag || ('admin-order-' + (data.orderId || Date.now())));
+      showToast(notif.title || data.title || '🆕 Nuovo ordine');
     }); }
     let token = null;
     try {
@@ -962,7 +962,11 @@ async function syncAdminPushToken() {
     if (!token) return { ok: false, message: 'Telefono non registrato: riprova tra poco.' };
     const user = adminUser;
     if (!user || !user.uid) return { ok: false, message: 'Accesso Firebase non pronto: riprova.' };
-    await db.ref('adminPushTokens/' + user.uid).set({
+    const deviceName = localStorage.getItem('adminDeviceName') || ((/iPad/.test(navigator.userAgent||'') || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)) ? 'Tablet' : 'Cellulare');
+    let deviceId = localStorage.getItem('adminDeviceId'); if (!deviceId) { deviceId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())); localStorage.setItem('adminDeviceId', deviceId); }
+    localStorage.setItem('adminDeviceName', deviceName);
+    await db.ref('adminPushTokens/' + user.uid + '/devices/' + deviceId).set({
+      deviceName,
       token: token,
       updatedAt: Date.now(),
       platform: isIosDevice() ? 'ios' : (/Android/i.test(navigator.userAgent || '') ? 'android' : 'web'),
@@ -1802,14 +1806,14 @@ added.forEach(o => {
     playAdminNotification(
       `📅 Pre-ordine ${o.orderId || o.id}`,
       `${o.customerName || 'Cliente'} - ${o.scheduledDate || ''} ${o.scheduledTime || ''}`,
-      'preorder-' + o.id
+      'admin-order-' + (o.orderId || o.id)
     );
     showToast(`📅 Pre-ordine ${o.orderId || o.id}`);
   } else {
     playAdminNotification(
       `🆕 Nuovo ordine ${o.orderId || o.id}`,
       `${o.customerName || 'Cliente'} - €${parseFloat(o.finalTotal || 0).toFixed(2)} - ${o.type === 'delivery' ? 'Consegna' : 'Ritiro'}`,
-      'order-' + o.id
+      'admin-order-' + (o.orderId || o.id)
     );
     showToast(`🆕 Nuovo ordine ${o.orderId || o.id} da ${o.customerName}`);
   }
@@ -1821,7 +1825,7 @@ changed.forEach(({ old, new: o }) => {
     playAdminNotification(
       `🆕 Nuovo ordine ${o.orderId || o.id}`,
       `${o.customerName || 'Cliente'} - €${parseFloat(o.finalTotal || 0).toFixed(2)} - ${o.type === 'delivery' ? 'Consegna' : 'Ritiro'}`,
-      'order-' + o.id
+      'admin-order-' + (o.orderId || o.id)
     );
     showToast(`🆕 Pre-ordine ${o.orderId || o.id} trasformato in ordine`);
   }
