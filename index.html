@@ -426,7 +426,7 @@ body{min-height:100%;background:var(--dark)!important;color:var(--cream);font-fa
 .my-order-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px}
 .my-order-id{color:var(--gold);font-weight:700}
 .my-order-date{color:#8a7a5a;font-size:.75rem}
-.my-order-items{color:var(--cream);font-size:.85rem}
+.my-order-items{color:var(--cream);font-size:.85rem}.my-order-cat-title{color:var(--gold);font-weight:800;font-size:.72rem;letter-spacing:.06em;margin:10px 0 4px}.my-order-cat-title:first-child{margin-top:2px}.my-order-item-row{display:flex;justify-content:space-between;gap:12px;padding:2px 0}.my-order-item-row span:last-child{white-space:nowrap;color:var(--gold-light)}.my-order-item-sub{font-size:.75rem;color:#c9b896;padding-left:8px}
 .my-order-total{color:var(--gold);font-weight:700;text-align:right}
 .btn-review-order{background:var(--gold);color:var(--dark);border:none;padding:8px 14px;border-radius:8px;font-weight:600;cursor:pointer;font-size:.85rem}
 .btn-reviewed{background:rgba(74,222,128,.15);color:#4ade80;border:1px solid rgba(74,222,128,.3);padding:8px 14px;border-radius:8px;font-weight:600;font-size:.85rem}
@@ -2410,7 +2410,7 @@ function getLocalOrders(){try{const o=JSON.parse(localStorage.getItem('pizzeria_
 function applyRemoteOrderStatus(localOrder,d){
   if(!localOrder||!d||d.orderId!==localOrder.orderId||!d.status)return;
   if(d.ownerUid&&currentUser&&d.ownerUid!==currentUser.uid)return;
-  updateLocalOrderStatus(localOrder.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes,d.assignedName,d.delayNote);
+  updateLocalOrderStatus(localOrder.orderId,d.status,d.motivoRifiuto||d.motivoAnnullamento,d.delayMinutes,d.assignedName,d.delayNote,d.items,d.finalTotal,d.deliveryFee);
 }
 function startOrderStatusTracking(){
 stopOrderStatusTracking();
@@ -2450,7 +2450,7 @@ applyRemoteOrderStatus(o,snap.val());
 }
 }
 
-function updateLocalOrderStatus(oid,ns,mr,delayMinutes,assignedName,delayNote){
+function updateLocalOrderStatus(oid,ns,mr,delayMinutes,assignedName,delayNote,remoteItems,remoteTotal,remoteDeliveryFee){
 try{
 let o=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]');
 let ch=false;
@@ -2461,7 +2461,7 @@ const prevDelayNote=x.delayNote||'';const nextDelayNote=(delayNote===undefined?p
 let finalStatus=ns;if(x.type==='pickup'&&(ns==='picked'||ns==='delivered'))finalStatus='delivered';
 const nextAssignedName=assignedName??x.assignedName;
 const changed=x.status!==finalStatus||(finalStatus==='delayed'&&(prevDelay!==nextDelay||prevDelayNote!==nextDelayNote))||x.assignedName!==nextAssignedName;
-x.assignedName=nextAssignedName||undefined;
+x.assignedName=nextAssignedName||undefined;if(Array.isArray(remoteItems)&&remoteItems.length){const nd=normalizeOrderItemsDetail(remoteItems);if(JSON.stringify(x.itemsDetail||[])!==JSON.stringify(nd)){x.itemsDetail=nd;ch=true;}}if(remoteTotal!==undefined&&Number(x.total)!==Number(remoteTotal)){x.total=remoteTotal;ch=true;}if(remoteDeliveryFee!==undefined&&Number(x.deliveryFee||0)!==Number(remoteDeliveryFee||0)){x.deliveryFee=remoteDeliveryFee||0;ch=true;}
 if(changed){
 ch=true;x.status=finalStatus;x.delayMinutes=nextDelay;x.delayNote=nextDelayNote;
 if((finalStatus==='rifiutato'||finalStatus==='annullato')&&mr){if(finalStatus==='rifiutato')x.motivoRifiuto=mr;else x.motivoAnnullamento=mr;}
@@ -2819,14 +2819,14 @@ try{
 let o=[];try{o=JSON.parse(localStorage.getItem('pizzeria_grasso_orders')||'[]')}catch(e){o=[]}
 const existing=o.find(x=>x.orderId===od.orderId);
 if(existing){
-  if(isValidFirebaseKey(od.firebaseKey)&&existing.firebaseKey!==od.firebaseKey){
-    existing.firebaseKey=od.firebaseKey;existing.ownerUid=od.ownerUid||existing.ownerUid||null;
+  if((isValidFirebaseKey(od.firebaseKey)&&existing.firebaseKey!==od.firebaseKey)||Array.isArray(od.items)){
+    existing.firebaseKey=od.firebaseKey;existing.ownerUid=od.ownerUid||existing.ownerUid||null;if(Array.isArray(od.items))existing.itemsDetail=normalizeOrderItemsDetail(od.items);
     localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(o));renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();
   }
   return;
 }
 const itemsDescription=od.items.map(i=>i.isPromo?(i.promoTitle||'Promozione'):i.name).filter(Boolean).join(', ');
-o.unshift({orderId:od.orderId,firebaseKey:isValidFirebaseKey(od.firebaseKey)?od.firebaseKey:null,ownerUid:od.ownerUid||null,date:Date.now(),total:od.finalTotal,deliveryFee:od.deliveryFee||0,items:itemsDescription,reviewed:false,status:od.isPreOrder?'preorder':'new',type:od.type||'delivery',isPreOrder:od.isPreOrder||false});
+o.unshift({orderId:od.orderId,firebaseKey:isValidFirebaseKey(od.firebaseKey)?od.firebaseKey:null,ownerUid:od.ownerUid||null,date:Date.now(),total:od.finalTotal,deliveryFee:od.deliveryFee||0,items:itemsDescription,itemsDetail:normalizeOrderItemsDetail(od.items),reviewed:false,status:od.isPreOrder?'preorder':'new',type:od.type||'delivery',isPreOrder:od.isPreOrder||false});
 if(o.length>5)o=o.slice(0,5);
 localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(o));renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();
 }catch(e){}
@@ -2988,6 +2988,44 @@ localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(localOrders));showT
 }
 }
 
+function normalizeOrderItemsDetail(items){
+ if(!Array.isArray(items))return [];
+ return items.filter(Boolean).map(i=>i.isPromo?{isPromo:true,promoTitle:i.promoTitle||'Promozione',totalPrice:Number(i.totalPrice)||0,products:(i.products||[]).map(sp=>({name:sp.name||'',qty:parseInt(sp.qty,10)||1,price:Number(sp.price)||0,cat:sp.cat||''}))}:{name:i.name||'',qty:parseInt(i.qty,10)||1,price:Number(i.price)||0,cat:i.cat||''});
+}
+function legacyOrderItemsDetail(x){
+ const names=String(x.items||'').split(',').map(v=>v.trim()).filter(Boolean);
+ return names.map(name=>{
+  for(const cat of Object.keys(appData.menu||{})){
+   const found=(Array.isArray(appData.menu[cat])?appData.menu[cat]:[]).find(p=>p&&p.name===name);
+   if(found)return{name,qty:1,price:Number(found.price)||0,cat};
+  }
+  return{name,qty:1,price:0,cat:''};
+ });
+}
+function renderMyOrderItems(x){
+ const detail=Array.isArray(x.itemsDetail)&&x.itemsDetail.length?normalizeOrderItemsDetail(x.itemsDetail):legacyOrderItemsDetail(x);
+ if(!detail.length)return escapeHtml(x.items||'');
+ const grouped={};
+ detail.forEach(i=>{
+  const cat=i.isPromo?'PROMOZIONI':(i.cat?getCategoryDisplayName(i.cat):'Altro').toUpperCase();
+  if(!grouped[cat])grouped[cat]=[];
+  grouped[cat].push(i);
+ });
+ const catOrder=Object.keys(grouped).sort((a,b)=>{
+  const ka=Object.keys(appData.categories||{}).find(k=>getCategoryDisplayName(k).toUpperCase()===a);
+  const kb=Object.keys(appData.categories||{}).find(k=>getCategoryDisplayName(k).toUpperCase()===b);
+  return ((appData.categories[ka]?.order||999)-(appData.categories[kb]?.order||999));
+ });
+ return catOrder.map(cat=>`<div class="my-order-cat-title">${escapeHtml(cat)}</div>`+grouped[cat].map(i=>{
+  if(i.isPromo){
+   const sub=(i.products||[]).map(sp=>`${sp.qty||1}x ${escapeHtml(sp.name||'')}`).join(', ');
+   return `<div class="my-order-item-row"><span>🎁 ${escapeHtml(i.promoTitle||'Promozione')}</span><span>€${Number(i.totalPrice||0).toFixed(2)}</span></div>${sub?`<div class="my-order-item-sub">↳ ${sub}</div>`:''}`;
+  }
+  const q=parseInt(i.qty,10)||1;
+  return `<div class="my-order-item-row"><span>${escapeHtml(i.name||'')} x${q}</span><span>${i.price?`€${(Number(i.price)*q).toFixed(2)}`:''}</span></div>`;
+ }).join('')).join('');
+}
+
 function renderMyOrders(){
 const l=document.getElementById('myOrdersList');if(!l)return;
 try{
@@ -3008,7 +3046,7 @@ const isCompleted=(s==='delivered');
 const safeOid=escapeHtml(x.orderId||'');
 const reviewBtnHtml=isCompleted&&!x.reviewed?`<button class="btn-review-order" onclick="openReviewForOrder('${safeOid}')">⭐ Recensisci</button>`:'';
 const feeNote=ot==='delivery'&&x.deliveryFee?`<div style="color:#a08b6d;font-size:.75rem;text-align:right;">Fattorino: €${Number(x.deliveryFee).toFixed(2)}</div>`:'';
-return`<div class="my-order-card" style="border-left-color:${bc}"><div class="my-order-header"><span class="my-order-id">📦 ${safeOid} ${preOrderBadge}</span><span class="my-order-date">${ds} • ${tl}</span></div><div class="my-order-items">${escapeHtml(x.items)}</div>${feeNote}<div class="my-order-total">€${Number(x.total||0).toFixed(2)}</div>${tr}<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${puoAnnullare?`<button class="btn-cancel-order" onclick="annullaOrdine('${safeOid}')">🗑️ Annulla Ordine</button>`:''}${annullamentoInfo}${s==='annullato'?`<span style="color:#f87171;font-weight:bold;">🗑️ ORDINE ANNULLATO</span>`:''}${reviewBtnHtml}${x.reviewed?`<span class="btn-reviewed">✅ Già recensito</span>`:''}</div></div>`
+return`<div class="my-order-card" style="border-left-color:${bc}"><div class="my-order-header"><span class="my-order-id">📦 ${safeOid} ${preOrderBadge}</span><span class="my-order-date">${ds} • ${tl}</span></div><div class="my-order-items">${renderMyOrderItems(x)}</div>${feeNote}<div class="my-order-total">€${Number(x.total||0).toFixed(2)}</div>${tr}<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${puoAnnullare?`<button class="btn-cancel-order" onclick="annullaOrdine('${safeOid}')">🗑️ Annulla Ordine</button>`:''}${annullamentoInfo}${s==='annullato'?`<span style="color:#f87171;font-weight:bold;">🗑️ ORDINE ANNULLATO</span>`:''}${reviewBtnHtml}${x.reviewed?`<span class="btn-reviewed">✅ Già recensito</span>`:''}</div></div>`
 }).join('')
 }catch(e){l.innerHTML='<p style="color:red">Errore caricamento ordini</p>'}
 }
