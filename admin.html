@@ -1612,8 +1612,14 @@ if (name === 'colors') loadFestiveEffect();
 function renderOrders(orders) {
 const list = document.getElementById('ordersList');
 const gruppi = { new: [], accettato: [], preparing: [], delayed: [], ready: [], picked: [], delivering: [], delivered: [], annullati: [], rifiutati: [], preorder: [] };
+const inizioOggi = new Date(); inizioOggi.setHours(0,0,0,0);
 Object.entries(orders || {}).forEach(([id, o]) => {
 const st = o.status || 'new';
+// Ordini chiusi dei giorni passati: nascosti dalla schermata, restano su Firebase.
+if (['delivered','annullato','rifiutato'].includes(st)) {
+  const chiusura = o.deliveredAt || o.statusUpdatedAt || o.timestamp || 0;
+  if (chiusura && chiusura < inizioOggi.getTime()) return;
+}
 if (st === 'preorder') gruppi.preorder.push([id, o]);
 else if (st === 'annullato') gruppi.annullati.push([id, o]);
 else if (st === 'rifiutato') gruppi.rifiutati.push([id, o]);
