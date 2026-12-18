@@ -348,6 +348,7 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 <button type="button" class="mobile-sec-btn" onclick="showSection('images', this)" data-section="images"><i class="fas fa-image"></i> Foto</button>
 <button type="button" class="mobile-sec-btn" onclick="showSection('hours', this)" data-section="hours"><i class="fas fa-clock"></i> Orari</button>
 <button type="button" class="mobile-sec-btn" onclick="showSection('drivers', this)" data-section="drivers"><i class="fas fa-users"></i> Fattorini</button>
+<button type="button" class="mobile-sec-btn" onclick="showSection('customers', this);loadCustomers()" data-section="customers"><i class="fas fa-address-book"></i> Clienti</button>
 <button type="button" class="mobile-sec-btn" onclick="showSection('security', this)" data-section="security"><i class="fas fa-lock"></i> Sicurezza</button>
 <button type="button" class="mobile-sec-btn" onclick="showSection('colors', this)" data-section="colors"><i class="fas fa-palette"></i> Colori</button>
 <button type="button" class="mobile-sec-btn" onclick="showSection('dashboard', this)" data-section="dashboard"><i class="fas fa-chart-line"></i> Dashboard</button>
@@ -387,6 +388,7 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 <button type="button" class="nav-item" onclick="showSection('images', this)" data-section="images"><i class="fas fa-image"></i> Foto</button>
 <button type="button" class="nav-item" onclick="showSection('hours', this)" data-section="hours"><i class="fas fa-clock"></i> Orari</button>
 <button type="button" class="nav-item" onclick="showSection('drivers', this)" data-section="drivers"><i class="fas fa-users"></i> Fattorini</button>
+<button type="button" class="nav-item" onclick="showSection('customers', this);loadCustomers()" data-section="customers"><i class="fas fa-address-book"></i> Clienti registrati</button>
 <button type="button" class="nav-item" onclick="showSection('security', this)" data-section="security"><i class="fas fa-lock"></i> Sicurezza</button>
 <button type="button" class="nav-item" onclick="showSection('colors', this)" data-section="colors"><i class="fas fa-palette"></i> Colori & Effetti</button>
 <button type="button" class="nav-item" onclick="showSection('dashboard', this)" data-section="dashboard"><i class="fas fa-chart-line"></i> Dashboard</button>
@@ -624,6 +626,14 @@ oninput="renderMenu()">
 <div class="card" style="border: 2px solid var(--gold);">
 <div class="card-title"><i class="fas fa-motorcycle"></i> Pool e claim consegne</div>
 <div id="deliveryPoolSummary"><p style="color:#8a7a5a; font-size:0.9rem;">Caricamento…</p></div>
+</div>
+</div>
+<div class="section" id="section-customers">
+<div class="content-header"><h1><i class="fas fa-address-book"></i> Clienti registrati</h1></div>
+<div class="card">
+<p style="color:#8a7a5a; font-size:0.9rem; margin-bottom:15px;">Solo clienti registrati con email, niente anonimi.</p>
+<input id="customersSearch" type="search" placeholder="Cerca email…" oninput="renderCustomers()" style="width:100%;padding:12px;border-radius:10px;margin-bottom:15px;">
+<div id="customersList"><p style="color:#8a7a5a;">Tocca Clienti per caricare…</p></div>
 </div>
 </div>
 <div class="section" id="section-security">
@@ -2657,6 +2667,12 @@ function applyPalette(n) { const c=palettes[n]?.colors; if(!c) return; const r=d
 function showToast(m) { const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2500); }
 async function resetOrderCounter() { if(!await showConfirm('⚠️ SEI SICURO?\nContatore azzerato.\nProssimo: ORD-00001.')) return; try { await db.ref('counter/ordini').set(0); showToast('✅ Azzerato! Prossimo: ORD-00001'); notifyClients(); } catch(e) { showToast('❌ '+e.message); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { if (!document.body || document.body.innerHTML.trim() === '') window.location.reload(); }, 500); });
+</script>
+<script>
+let customersData=[];
+function fmtCustDate(ts){if(!ts)return '';const d=new Date(ts);return isNaN(d)?'':d.toLocaleDateString('it-IT');}
+function renderCustomers(){const q=(document.getElementById('customersSearch')?.value||'').toLowerCase();const list=customersData.filter(c=>c.email.toLowerCase().includes(q));const el=document.getElementById('customersList');el.innerHTML=list.length?('<p style="color:var(--gold);margin-bottom:10px;">'+list.length+' registrati</p>'+list.map(c=>'<div style="padding:10px 0;border-bottom:1px solid rgba(212,168,75,.2);"><strong>'+c.email.replace(/</g,'&lt;')+'</strong><br><small style="color:#8a7a5a;">Registrato: '+fmtCustDate(c.created)+' · Ultimo accesso: '+fmtCustDate(c.lastLogin)+'</small></div>').join('')):'<p style="color:#8a7a5a;">Nessun cliente trovato.</p>';}
+async function loadCustomers(){const el=document.getElementById('customersList');el.innerHTML='<p style="color:#8a7a5a;">Caricamento…</p>';try{const user=adminUser||firebase.auth().currentUser;const idToken=await user.getIdToken();const r=await fetch('https://pizzeria.tailff3998.ts.net/registered-customers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken})});const data=await r.json();if(!data.ok)throw new Error(data.error||'Errore');customersData=data.customers||[];renderCustomers();}catch(e){el.innerHTML='<p style="color:#f87171;">Non riesco a caricare i clienti. Riprova.</p>';}}
 </script>
 </body>
 </html>
