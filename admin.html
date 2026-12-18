@@ -2247,6 +2247,7 @@ function renderCategories() {
       <div style="display:flex;gap:5px;align-items:center;">${btnUp}${btnDown}
       <button class="btn-danger" style="padding:6px 10px;font-size:0.75rem;" onclick="deleteCategory('${escapeAttr(k)}')">Elimina</button>
       </div></div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" ${appData.categories[k].disabled?'':'checked'} onchange="toggleCategoryEnabled('${escapeAttr(k)}',this.checked)"> Categoria attiva in app</label>${appData.categories[k].autoDisableHour!=null?`<span style="color:#d4a84b;font-size:0.8rem;">Si disabilita da sola alle ${appData.categories[k].autoDisableHour}:00</span>`:''}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
       <input type="text" class="form-input" value="${escapeAttr(appData.categories[k].name||'')}" onchange="updateCategory('${escapeAttr(k)}','name',this.value)">
       <input type="text" class="form-input" value="${escapeAttr(appData.categories[k].icon||'')}" onchange="updateCategory('${escapeAttr(k)}','icon',this.value)" placeholder="Icona">
@@ -2291,6 +2292,7 @@ const maxOrder = Math.max(-1, ...Object.values(appData.categories).map(c => c.or
 appData.categories[key] = { name: sanitize(n), icon: 'fa-'+sanitize(i), order: maxOrder + 1 }; if(!appData.menu[key]) appData.menu[key]=[];
 try { await db.ref('categories/' + key).set(appData.categories[key]); showToast('✅ Aggiunta'); renderCategories(); renderMenu(); populatePromoProductSelect(); notifyClients(); } catch(e) { showToast('❌ Errore'); }
 }
+function toggleCategoryEnabled(k,enabled){appData.categories[k].disabled=!enabled;db.ref(`categories/${k}/disabled`).set(!enabled);notifyClients();showToast(enabled?'✅ Categoria attiva':'🚫 Categoria disabilitata');renderCategories();}
 function updateCategory(k,f,v) { appData.categories[k][f]=sanitize(v); db.ref(`categories/${k}/${f}`).set(appData.categories[k][f]); notifyClients(); }
 async function deleteCategory(k) { if(!await showConfirm('Eliminare Categoria?','Anche i prodotti verranno eliminati.')) return; delete appData.categories[k]; delete appData.menu[k]; await db.ref('categories/' + k).remove(); await db.ref('menu/' + k).remove(); showToast('🗑️ Eliminata'); renderCategories(); renderMenu(); populatePromoProductSelect(); notifyClients(); }
 

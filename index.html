@@ -3190,9 +3190,10 @@ function getActivePromotion(){const td=toLocalISODate();const ps=Object.entries(
 function getCategoryDisplayName(k){return(appData.categories[k]&&appData.categories[k].name)||k}
 function showCategories(){renderCategories();document.getElementById('categoriesSkeletons').style.display='none';document.getElementById('categoriesList').style.display='grid'}
 
+function isCategoryDisabled(c){const i=(appData.categories||{})[c]||{};if(i.disabled)return true;if(i.autoDisableHour!=null&&new Date().getHours()>=Number(i.autoDisableHour))return true;return false}
 function renderCategories(){
 const l=document.getElementById('categoriesList');if(!l)return;
-let catsArray=Object.keys(appData.categories||{}).map(key=>({key:key,...appData.categories[key]}));
+let catsArray=Object.keys(appData.categories||{}).filter(k=>!isCategoryDisabled(k)).map(key=>({key:key,...appData.categories[key]}));
 catsArray.sort((a,b)=>(a.order||0)-(b.order||0));
 l.innerHTML=catsArray.map(catItem=>{
 const c=catItem.key,i=appData.categories[c]||{};
@@ -3206,6 +3207,7 @@ return`<div class="menu-btn-3d" onclick="showCategory('${escapeHtml(c)}')">${img
 }
 
 function showCategory(c){
+if(isCategoryDisabled(c)){showToast(t('not_available'));return}
 if(!c||!appData.menu||!appData.menu[c]){showToast(t('not_available'));return}
 currentSearchCat=c;currentGlobalSearchQuery='';
 const items=Array.isArray(appData.menu[c])?appData.menu[c]:[];
@@ -3254,7 +3256,7 @@ function searchGlobal(term,keepScroll){
 const query=(term||'').toLowerCase().trim();if(!query){showHome();return;}
 currentSearchCat='__GLOBAL__';
 if(!keepScroll)currentGlobalSearchQuery=term;
-let sortedCategoryKeys=Object.keys(appData.menu||{});
+let sortedCategoryKeys=Object.keys(appData.menu||{}).filter(k=>!isCategoryDisabled(k));
 sortedCategoryKeys.sort((a,b)=>(appData.categories[a]?.order||0)-(appData.categories[b]?.order||0));
 document.getElementById('mainMenu').style.display='none';
 document.getElementById('productsView').style.display='block';
