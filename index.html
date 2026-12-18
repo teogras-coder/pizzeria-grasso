@@ -3296,5 +3296,31 @@ if(!keepScroll){
 }
 }
 </script>
+<script>
+// Torna indietro con swipe dal bordo sinistro verso destra
+(function(){
+let startX=null,startY=null,startT=0;
+document.addEventListener('touchstart',function(e){
+  const t=e.changedTouches&&e.changedTouches[0]; if(!t)return;
+  if(t.clientX<=28){startX=t.clientX;startY=t.clientY;startT=Date.now();}
+  else{startX=null;}
+},{passive:true});
+document.addEventListener('touchend',function(e){
+  if(startX===null)return;
+  const t=e.changedTouches&&e.changedTouches[0]; const sx=startX,sy=startY; startX=null;
+  if(!t)return;
+  const dx=t.clientX-sx, dy=Math.abs(t.clientY-sy);
+  if(dx<70||dy>60||Date.now()-startT>800)return;
+  const active=id=>{const el=document.getElementById(id);return el&&el.classList.contains('active')};
+  if(active('confirmModal'))return;
+  if(active('cartModal')){closeCart();return;}
+  if(active('profileModal')){closeProfileModal();return;}
+  if(active('reviewModal')){closeReviewModal();return;}
+  if(active('privacyModal')){closePrivacyModal();return;}
+  const visible=id=>{const el=document.getElementById(id);return el&&el.style.display!=='none'&&getComputedStyle(el).display!=='none'};
+  if(visible('productsView')||visible('myOrdersView')||visible('reviewsPublicView'))showHome();
+},{passive:true});
+})();
+</script>
 </body>
 </html>
