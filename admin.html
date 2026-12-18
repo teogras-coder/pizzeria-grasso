@@ -285,7 +285,7 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 .main-content { padding: calc(118px + env(safe-area-inset-top)) 14px 120px; }
 }
 @media (max-width: 480px) {
-.card [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }
+.card [style*="grid-template-columns:1fr"] { grid-template-columns: 1fr !important; }
 }
 </style>
 </head>
@@ -466,11 +466,11 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 <div class="card-title">Nuova Promozione</div>
 <div class="form-group"><label>Titolo *</label><input type="text" class="form-input" id="newPromoTitle" placeholder="Es: Pizza Margherita Scontata"></div>
 <div class="form-group"><label>Messaggio</label><textarea class="form-input" id="newPromoMessage" placeholder="Es: Solo oggi!"></textarea></div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:15px;">
+<div style="display:grid;grid-template-columns:1fr;gap:15px;">
 <div class="form-group"><label>Inizio *</label><input type="date" class="form-input" id="newPromoStart"></div>
 <div class="form-group"><label>Fine *</label><input type="date" class="form-input" id="newPromoEnd"></div>
 </div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:15px;">
+<div style="display:grid;grid-template-columns:1fr;gap:15px;">
 <div class="form-group"><label>Max Utilizzi (pezzi disponibili) *</label><input type="number" class="form-input" id="newPromoMaxUses" min="1" value="10"></div>
 <div class="form-group"><label>Sconto in Percentuale (%)</label><input type="number" class="form-input" id="newPromoDiscountPercent" min="0" max="100" placeholder="Es: 20"></div>
 </div>
@@ -508,7 +508,7 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 <div style="background:rgba(74,222,128,0.1);padding:12px;border-radius:10px;margin-bottom:15px;border:1px solid rgba(74,222,128,0.3);">
 <p style="color:#4ade80;font-size:0.85rem;margin-bottom:0;">Il costo di consegna viene calcolato automaticamente in base alla distanza GPS dal cliente</p>
 </div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+<div style="display:grid;grid-template-columns:1fr;gap:12px;">
 <div class="form-group">
 <label>Latitudine Pizzeria</label>
 <div style="display:flex;gap:8px;">
@@ -524,11 +524,11 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 </div>
 </div>
 </div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+<div style="display:grid;grid-template-columns:1fr;gap:12px;">
 <div class="form-group"><label>Costo Base (entro raggio)</label><input type="number" step="0.50" class="form-input" id="deliveryBaseFee" placeholder="3.00"></div>
 <div class="form-group"><label>Raggio Massimo Consegna (km)</label><input type="number" step="0.5" class="form-input" id="deliveryMaxRadius" placeholder="4"></div>
 </div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+<div style="display:grid;grid-template-columns:1fr;gap:12px;">
 <div class="form-group"><label>Raggio Supplemento (km)</label><input type="number" step="0.5" class="form-input" id="deliveryExtraRadius" placeholder="6"></div>
 <div class="form-group"><label>Supplemento Zona Lontana (€)</label><input type="number" step="0.50" class="form-input" id="deliveryExtraFee" placeholder="2.00"></div>
 </div>
@@ -2248,9 +2248,8 @@ function renderCategories() {
       <button class="btn-danger" style="padding:6px 10px;font-size:0.75rem;" onclick="deleteCategory('${escapeAttr(k)}')">Elimina</button>
       </div></div>
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" ${appData.categories[k].disabled?'':'checked'} onchange="toggleCategoryEnabled('${escapeAttr(k)}',this.checked)"> Categoria attiva in app</label>${appData.categories[k].autoDisableHour!=null?`<span style="color:#d4a84b;font-size:0.8rem;">Si disabilita da sola alle ${appData.categories[k].autoDisableHour}:00</span>`:''}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div style="display:grid;grid-template-columns:1fr;gap:10px;">
       <input type="text" class="form-input" value="${escapeAttr(appData.categories[k].name||'')}" onchange="updateCategory('${escapeAttr(k)}','name',this.value)">
-      <input type="text" class="form-input" value="${escapeAttr(appData.categories[k].icon||'')}" onchange="updateCategory('${escapeAttr(k)}','icon',this.value)" placeholder="Icona">
       </div></div>`;
   }).join('');
   if (s) s.innerHTML = '<option value="">Seleziona...</option>' + keys.map(c => `<option value="${escapeAttr(c)}">${escapeAttr(appData.categories[c].name)}</option>`).join('');
@@ -2285,11 +2284,10 @@ async function moveCategory(key, direction) {
 
 async function addCategory() {
 const n = await showPrompt('Nuova Categoria', 'Nome:', 'Es: Pizze'); if(!n||!n.trim()) return;
-const i = await showPrompt('Icona', 'FontAwesome (senza fa-):', 'Es: pizza-slice', 'utensils'); if(i===null) return;
 const k = await showPrompt('Chiave', 'Chiave univoca (minuscole):', 'Es: pizze'); if(!k) return;
 const key = sanitizeKey(k); if(!key||!/^[a-z][a-z0-9_]*$/.test(key)||appData.categories[key]) { showToast('⚠️ Chiave non valida o esistente'); return; }
 const maxOrder = Math.max(-1, ...Object.values(appData.categories).map(c => c.order !== undefined ? c.order : -1));
-appData.categories[key] = { name: sanitize(n), icon: 'fa-'+sanitize(i), order: maxOrder + 1 }; if(!appData.menu[key]) appData.menu[key]=[];
+appData.categories[key] = { name: sanitize(n), order: maxOrder + 1 }; if(!appData.menu[key]) appData.menu[key]=[];
 try { await db.ref('categories/' + key).set(appData.categories[key]); showToast('✅ Aggiunta'); renderCategories(); renderMenu(); populatePromoProductSelect(); notifyClients(); } catch(e) { showToast('❌ Errore'); }
 }
 function toggleCategoryEnabled(k,enabled){appData.categories[k].disabled=!enabled;db.ref(`categories/${k}/disabled`).set(!enabled);notifyClients();showToast(enabled?'✅ Categoria attiva':'🚫 Categoria disabilitata');renderCategories();}
@@ -2318,7 +2316,7 @@ const ci = appData.categories[cat]; if (!ci) return;
 const pr = (appData.menu[cat]||[]).filter(Boolean), io = openCategories.has(cat), fp = pr.filter(p => p && ((p.name||'').toLowerCase().includes(st)||(p.desc||'').toLowerCase().includes(st)));
 if (st && !fp.length) return;
 const catNumLabel = `#${catIndex++} `;
-h += `<div class="admin-category-accordion ${io?'open':''}" id="accordion-${escapeAttr(cat)}"><div class="admin-category-header" onclick="toggleCategoryAccordion('${escapeAttr(cat)}')"><div class="admin-category-header-left"><div class="admin-category-header-icon"><i class="fas ${escapeAttr(ci.icon||'fa-utensils')}"></i></div><span class="admin-category-header-title">${catNumLabel}${escapeAttr(ci.name)}</span></div><span class="admin-category-header-count">${pr.length}</span><button class="btn-add-product" onclick="event.stopPropagation();addProduct('${escapeAttr(cat)}')"><i class="fas fa-plus"></i></button></div><div class="admin-category-body">`;
+h += `<div class="admin-category-accordion ${io?'open':''}" id="accordion-${escapeAttr(cat)}"><div class="admin-category-header" onclick="toggleCategoryAccordion('${escapeAttr(cat)}')"><div class="admin-category-header-left"><span class="admin-category-header-title">${catNumLabel}${escapeAttr(ci.name)}</span></div><span class="admin-category-header-count">${pr.length}</span><button class="btn-add-product" onclick="event.stopPropagation();addProduct('${escapeAttr(cat)}')"><i class="fas fa-plus"></i></button></div><div class="admin-category-body">`;
 h += (st?fp:pr).map((p) => {
 const oi = pr.indexOf(p), dis = p.disabled===true;
 return `<div class="admin-product-item ${dis?'disabled':''}"><div class="admin-product-header"><div style="display:flex;align-items:center;gap:10px;"><div class="toggle-switch ${dis?'closed':'on'}" style="transform:scale(0.8);transform-origin:left;" onclick="toggleProductAvailability('${escapeAttr(cat)}',${oi},this)"></div><span class="admin-product-name">${escapeAttr(p.name)} ${dis?'<span style="color:#f87171;font-size:0.8rem;">(ESAURITO)</span>':''}</span></div><button class="delete-product-btn" onclick="deleteProduct('${escapeAttr(cat)}',${oi})"><i class="fas fa-times"></i></button></div>
