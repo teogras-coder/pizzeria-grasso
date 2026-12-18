@@ -2568,7 +2568,7 @@ async function syncFcmToken(){
       if(user&&user.uid){
         const syncKey=user.uid+'|'+token;
         if(lastPushSyncKey!==syncKey){
-          await db.ref('pushTokens/'+user.uid).set({token:token,updatedAt:Date.now(),promoConsent:Boolean(promoChoice()?.consent),promoConsentAt:promoChoice()?.at||null,privacyVersion:PRIVACY_VERSION})
+          let deviceId=localStorage.getItem('apg_device_id');if(!deviceId){deviceId=(crypto.randomUUID?crypto.randomUUID():'dev-'+Date.now()+'-'+Math.random().toString(36).slice(2));localStorage.setItem('apg_device_id',deviceId);}await db.ref('pushTokens/'+user.uid).set({token:token,deviceId:deviceId,updatedAt:Date.now(),promoConsent:Boolean(promoChoice()?.consent),promoConsentAt:promoChoice()?.at||null,privacyVersion:PRIVACY_VERSION})
             .then(()=>{lastPushSyncKey=syncKey;})
             .catch(()=>{});
         }
