@@ -499,7 +499,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 </div>
 <script>
 (function(){
-  var DEFAULT_LOGO="https://i.postimg.cc/v8Sfxb5T/IMG-1602.png";
+  var DEFAULT_LOGO="https://pizzeriagrasso.vercel.app/icon-clienti-512.png?v=2";
   var PRE_PALETTES={
     autunno:{gold:'#d4a84b',goldLight:'#f0d78c',goldDark:'#b8860b',dark:'#1a1209',card:'#2a1e13',cardLight:'#3d2b1a',cream:'#f5e6c8'},
     inverno:{gold:'#a8c3d4',goldLight:'#c8d8e4',goldDark:'#7a99b0',dark:'#1a2530',card:'#203040',cardLight:'#304050',cream:'#e8f0f5'},
@@ -543,7 +543,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
   };
   try{
     var b=JSON.parse(localStorage.getItem('brandingCache')||'null');
-    if(b&&b.logoUrl){
+    if(b&&b.logoUrl&&b.logoUrl.indexOf('postimg')===-1){
       window.__apgSetEntryLogo(b.logoUrl);
     }else if(localStorage.getItem('cacheTimestamp')){
       window.__apgSetEntryLogo(DEFAULT_LOGO);
@@ -552,7 +552,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
         .then(function(res){return res.ok?res.json():null;})
         .then(function(data){
           if(data){try{localStorage.setItem('brandingCache',JSON.stringify(data));}catch(_){}}
-          window.__apgSetEntryLogo((data&&data.logoUrl)||DEFAULT_LOGO);
+          window.__apgSetEntryLogo((data&&data.logoUrl&&data.logoUrl.indexOf('postimg')===-1)?data.logoUrl:DEFAULT_LOGO);
         })
         .catch(function(){window.__apgSetEntryLogo(DEFAULT_LOGO);});
     }else{
@@ -1404,7 +1404,7 @@ function triggerHomeLogoFade(){
     setTimeout(()=>{
       if(!settled){
         if(window.__apgSetEntryLogo&&(!img.getAttribute('data-target-src'))){
-          window.__apgSetEntryLogo(appData.branding?.logoUrl);
+          window.__apgSetEntryLogo((appData.branding?.logoUrl||'').indexOf('postimg')===-1?appData.branding?.logoUrl:undefined);
         }
         onReady();
       }
@@ -3166,7 +3166,7 @@ else{document.getElementById('checkoutBtn').disabled=false;document.getElementBy
 
 function updateFooter(){const footerInfo=document.getElementById('footerInfo');if(footerInfo){const city=escapeHtml(appData.branding?.city||"Manfredonia");const phone=escapeHtml(appData.settings?.visiblePhone||"0884660377");footerInfo.innerHTML=`${city} • Tel. <span id="footerPhone">${phone}</span>`;}}
 function applyBranding(){
-  const logoUrl=appData.branding?.logoUrl||"https://i.postimg.cc/v8Sfxb5T/IMG-1602.png";
+  const logoUrl=appData.branding?.logoUrl||"https://pizzeriagrasso.vercel.app/icon-clienti-512.png?v=2";
   preloadImageUrl(logoUrl);
   if(window.__apgSetEntryLogo){
     window.__apgSetEntryLogo(logoUrl);
