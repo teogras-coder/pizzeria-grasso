@@ -1650,7 +1650,13 @@ if (name === 'colors') loadFestiveEffect();
 }
 
 function isOrdineCassa(o) {
-  return !!o && (o.source === 'cassa' || o.manualOrder === true);
+  if (!o || typeof o !== 'object') return false;
+  const source = String(o.source || '').trim().toLowerCase();
+  const manualOrder = o.manualOrder === true || o.manualOrder === 'true';
+  if (source && source !== 'cassa') return false;
+  if (source === 'cassa' && manualOrder) return true;
+  // Legacy cassa senza source: solo con pagamento cassa esplicito e nessun token cliente.
+  return manualOrder && ['pagato_in_cassa', 'da_pagare'].includes(o.paymentMethod) && !o.pushToken;
 }
 
 function renderOrders(orders) {
@@ -1835,10 +1841,21 @@ ah = `${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${escapeAtt
 if (o.motivoRifiuto) motivoMessage = `<div class="order-reject-message"><strong>❌ Motivo:</strong> ${sanitize(o.motivoRifiuto)}</div>`;
 } else {
 const st = o.status || 'new';
-if (st === 'new') ah = `${isOrdineCassa(o) ? '' : `<button class="btn-accept" onclick="accettaOrdine('${escapeAttr(id)}')">✅ Accetta</button>`}${btnRistampa}<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button><button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">${isOrdineCassa(o) ? 'Annulla' : 'Rifiuta'}</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
-else if (st === 'accettato') ah = `<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button>${btnRistampa}${btnWhatsApp}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">${isOrdineCassa(o) ? 'Annulla' : 'Rifiuta'}</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
-else if (st === 'preparing') ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">${isOrdineCassa(o) ? 'Annulla' : 'Rifiuta'}</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
-else if (st === 'delayed') { if (o.delayNote) motivoMessage = `<div class="order-reject-message" style="border-left-color:#f59e0b;"><strong>⏰ Nota ritardo:</strong> ${escapeAttr(o.delayNote)}</div>`; ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">${isOrdineCassa(o) ? 'Annulla' : 'Rifiuta'}</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`; }
+const ordineCassa = isOrdineCassa(o);
+const btnCompletamentoCassa = `<button class="btn-ready" style="background:#22c55e;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivered','${escapeAttr(o.type)}')">${o.type === 'pickup' ? 'Ritirato' : '🎉 Consegnato'}</button>`;
+const btnAnnullaCassa = `<button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Annulla</button>`;
+if (ordineCassa && ['new','accettato','preparing','delayed','ready'].includes(st)) {
+  if (st === 'delayed' && o.delayNote) motivoMessage = `<div class="order-reject-message" style="border-left-color:#f59e0b;"><strong>⏰ Nota ritardo:</strong> ${escapeAttr(o.delayNote)}</div>`;
+  ah = `${btnCompletamentoCassa}${btnRistampa}${btnAnnullaCassa}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+}
+else if (ordineCassa && ['picked','delivering'].includes(st)) {
+  // Consegna già presa dal fattorino: completamento diretto, pool/claim rimossi da updateOrderStatus.
+  ah = `${btnCompletamentoCassa}${btnRistampa}${btnAnnullaCassa}<span style="color:#ec4899;font-size:0.8rem;">Fattorino ${st === 'picked' ? 'ha ritirato' : 'in viaggio'}</span>`;
+}
+else if (st === 'new') ah = `<button class="btn-accept" onclick="accettaOrdine('${escapeAttr(id)}')">✅ Accetta</button>${btnRistampa}<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button><button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'accettato') ah = `<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button>${btnRistampa}${btnWhatsApp}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'preparing') ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'delayed') { if (o.delayNote) motivoMessage = `<div class="order-reject-message" style="border-left-color:#f59e0b;"><strong>⏰ Nota ritardo:</strong> ${escapeAttr(o.delayNote)}</div>`; ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`; }
 else if (st === 'ready') ah = o.type === 'pickup' ? `<button class="btn-ready" style="background:#8b5cf6;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivered','${escapeAttr(o.type)}')">Ritirato</button>${btnRistampa}${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>` : `<button class="btn-ready" style="background:#8b5cf6;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','picked','${escapeAttr(o.type)}')">📦 Ritirato dal fattorino</button>${btnRistampa}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
 else if (st === 'picked') ah = `<button class="btn-ready" style="background:#ec4899;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivering','${escapeAttr(o.type)}')">🛵 In consegna</button>${btnRistampa}<span style="color:#8b5cf6;font-size:0.8rem;">Fattorino ha ritirato</span>`;
 else if (st === 'delivering') ah = `<button class="btn-ready" style="background:#22c55e;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivered','${escapeAttr(o.type)}')">🎉 Consegnato</button>${btnRistampa}${btnWhatsApp}<span style="color:#ec4899;font-size:0.8rem;">Fattorino in viaggio</span>`;
@@ -1848,7 +1865,7 @@ else ah = `${btnRistampa}<span style="color:#4ade80;font-size:0.8rem;">Completat
 return `<div class="order-card ${extraClass}" style="border-left-color:${borderColor};">
 <div class="order-header"><span class="order-id">${escapeAttr(o.orderId || id)} ${statusBadge} ${driverBadge}</span><span class="order-time">${ds} ${ts}</span></div>
 <div class="order-customer">${sanitize(o.customerName || 'N/A')} - ${sanitize(o.customerPhone || 'N/A')}</div>
-<div class="order-details">${o.type === 'delivery' ? '🚚 Consegna' : '📦 Ritiro'}${o.scheduledTime ? ' - ' + escapeAttr(o.scheduledTime) : ''}${o.type === 'delivery' && o.address ? '<br>📍 ' + sanitize(o.address) : ''}${o.source==='cassa' ? '<br><strong>🧾 IN CASSA · '+(o.paymentStatus==='paid'?'✅ Già pagato':'💶 Da pagare')+'</strong>' : ''}${o.notes ? '<br>📝 ' + sanitize(o.notes) : ''}${o.isPreOrder ? '<br>📅 <strong>Pre-ordine:</strong> <span class="' + (formatPreorderDate(o.scheduledDate).isTomorrow ? 'preorder-date-domani' : '') + '">' + escapeAttr(formatPreorderDate(o.scheduledDate).label) + '</span>' : ''}</div>
+<div class="order-details">${o.type === 'delivery' ? '🚚 Consegna' : '📦 Ritiro'}${o.scheduledTime ? ' - ' + escapeAttr(o.scheduledTime) : ''}${o.type === 'delivery' && o.address ? '<br>📍 ' + sanitize(o.address) : ''}${isOrdineCassa(o) ? '<br><strong>🧾 IN CASSA · '+(o.paymentStatus==='paid'?'✅ Già pagato':'💶 Da pagare')+'</strong>' : ''}${o.notes ? '<br>📝 ' + sanitize(o.notes) : ''}${o.isPreOrder ? '<br>📅 <strong>Pre-ordine:</strong> <span class="' + (formatPreorderDate(o.scheduledDate).isTomorrow ? 'preorder-date-domani' : '') + '">' + escapeAttr(formatPreorderDate(o.scheduledDate).label) + '</span>' : ''}</div>
 <div class="order-items">${itemsHtml}</div>
 <div class="order-total"><span>Totale</span><span>€${(parseFloat(o.finalTotal) || 0).toFixed(2)}</span></div>
 ${deliveryFeeDisplay}
