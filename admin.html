@@ -188,6 +188,11 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 .orders-group-title.delivering { background: #ec4899; color: white; }
 .orders-group-title.delivered { background: #60a5fa; color: white; opacity: 0.8; }
 .orders-group-title.preorder { background: linear-gradient(135deg, var(--gold) 0%, var(--gold-dark) 100%); color: var(--dark); }
+.orders-source-title { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:26px 0 4px; padding:12px 16px; border-radius:12px; font-size:1.05rem; font-weight:800; letter-spacing:.02em; }
+.orders-source-title.app { background:linear-gradient(135deg,#1d4ed8,#2563eb); color:white; }
+.orders-source-title.cassa { background:linear-gradient(135deg,#15803d,#22c55e); color:white; }
+.orders-source-count { background:rgba(255,255,255,.22); border-radius:999px; padding:2px 11px; font-size:.8rem; }
+.orders-source-empty { color:#8a7a5a; padding:14px 16px 4px; font-size:.9rem; }
 .orders-accordion { background: linear-gradient(145deg, var(--card-light) 0%, var(--card) 100%); border-radius: 12px; margin: 15px 0 8px; border: 1px solid rgba(212,168,75,0.2); overflow: hidden; }
 .orders-accordion-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; cursor: pointer; transition: all 0.3s; user-select: none; }
 .orders-accordion-header:hover { background: rgba(212,168,75,0.05); }
@@ -415,7 +420,7 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 <div class="content-header">
 <div>
 <h1><i class="fas fa-receipt"></i> Ordini in Tempo Reale</h1>
-<div class="subtitle">Accetta → Prepara → Pronto → Consegna</div>
+<div class="subtitle">App: Accetta → Prepara → Pronto → Consegna · Cassa: stampa subito al salvataggio</div>
 </div>
 <div class="header-actions">
 <button class="btn-secondary" onclick="apriOrdineCassa()" style="background:linear-gradient(135deg,#22c55e,#15803d);color:white;border-color:#22c55e;"><i class="fas fa-plus"></i> Ordine in cassa</button>
@@ -1467,16 +1472,22 @@ async function trasformaInOrdine(orderId) {
   if (!adminClaimVerified) return;
   const order = ordersCache[orderId];
   if (!order || order.status !== 'preorder') return;
+  const ordineCassa = isOrdineCassa(order);
   let deliveryFee = 0;
-  if (order.type === 'delivery') deliveryFee = calcolaCostoConsegna(order);
+  if (order.type === 'delivery') deliveryFee = ordineCassa ? (parseFloat(order.deliveryFee) || 0) : calcolaCostoConsegna(order);
   const subtotale = getOrderItemsSubtotal(order.items);
   const finalTotal = subtotale + deliveryFee;
 
   const txResult = await db.ref(`ordini/${orderId}`).transaction(current => {
     if (!current || current.status !== 'preorder') return;
-    current.status = 'new';
+    current.status = ordineCassa ? 'accettato' : 'new';
     current.isPreOrder = false;
     current.trasformatoIl = Date.now();
+    if (ordineCassa) {
+      current.accettatoIl = Date.now();
+      current.statusUpdatedAt = Date.now();
+      current.suppressAdminNotification = true;
+    }
     current.productsTotal = subtotale;
     current.deliveryFee = deliveryFee;
     current.finalTotal = finalTotal;
@@ -1490,8 +1501,13 @@ async function trasformaInOrdine(orderId) {
   });
 
   if (!txResult.committed) return;
-  await db.ref().update({ ['deliveryPool/' + orderId]: null, ['deliveryClaims/' + orderId]: null }).catch(() => {});
-  order.status = 'new'; order.isPreOrder = false; order.deliveryFee = deliveryFee; order.finalTotal = finalTotal;
+  const transformUpdates = { ['deliveryClaims/' + orderId]: null };
+  const transformClaim = deliveryClaimsCache[orderId];
+  transformUpdates['deliveryPool/' + orderId] = (ordineCassa && order.type === 'delivery' && !order.assignedDriverUid && !order.assignedDriver && !(transformClaim && transformClaim.uid))
+    ? buildDeliveryPoolEntry({ ...order, status: 'accettato', deliveryFee, finalTotal }, Date.now())
+    : null;
+  await db.ref().update(transformUpdates).catch(() => {});
+  order.status = ordineCassa ? 'accettato' : 'new'; order.isPreOrder = false; order.deliveryFee = deliveryFee; order.finalTotal = finalTotal;
   showToast(`✅ Pre-ordine ${order.orderId} trasformato!`); 
   renderOrders(ordersCache); notifyClients();
 }
@@ -1633,103 +1649,135 @@ if (name === 'security') updateNotifStatus();
 if (name === 'colors') loadFestiveEffect();
 }
 
+function isOrdineCassa(o) {
+  return !!o && (o.source === 'cassa' || o.manualOrder === true);
+}
+
 function renderOrders(orders) {
-const list = document.getElementById('ordersList');
-const gruppi = { new: [], accettato: [], preparing: [], delayed: [], ready: [], picked: [], delivering: [], delivered: [], annullati: [], rifiutati: [], preorder: [] };
-const inizioOggi = new Date(); inizioOggi.setHours(0,0,0,0);
-Object.entries(orders || {}).forEach(([id, o]) => {
-const st = o.status || 'new';
-// Ordini chiusi dei giorni passati: nascosti dalla schermata, restano su Firebase.
-if (['delivered','annullato','rifiutato'].includes(st)) {
-  const chiusura = o.deliveredAt || o.statusUpdatedAt || o.timestamp || 0;
-  if (chiusura && chiusura < inizioOggi.getTime()) return;
-}
-if (st === 'preorder') gruppi.preorder.push([id, o]);
-else if (st === 'annullato') gruppi.annullati.push([id, o]);
-else if (st === 'rifiutato') gruppi.rifiutati.push([id, o]);
-else if (gruppi[st]) gruppi[st].push([id, o]);
-else gruppi.new.push([id, o]);
-});
-Object.keys(gruppi).forEach(k => gruppi[k].sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0)));
+  const list = document.getElementById('ordersList');
+  const gruppi = { new: [], accettato: [], preparing: [], delayed: [], ready: [], picked: [], delivering: [], delivered: [], annullati: [], rifiutati: [], preorder: [] };
+  const sezioni = { app: [], cassa: [] };
+  const inizioOggi = new Date(); inizioOggi.setHours(0,0,0,0);
 
-document.getElementById('statNew').textContent = gruppi.new.length;
-document.getElementById('statAccettati').textContent = gruppi.accettato.length;
-document.getElementById('statPreparing').textContent = gruppi.preparing.length;
-document.getElementById('statDelayed').textContent = gruppi.delayed.length;
-document.getElementById('statReady').textContent = gruppi.ready.length;
-document.getElementById('statPicked').textContent = gruppi.picked.length;
-document.getElementById('statDelivering').textContent = gruppi.delivering.length;
-document.getElementById('statDelivered').textContent = gruppi.delivered.length;
-document.getElementById('statAnnullati').textContent = gruppi.annullati.length;
-document.getElementById('statRifiutati').textContent = gruppi.rifiutati.length;
-document.getElementById('statPreOrder').textContent = gruppi.preorder.length;
+  Object.entries(orders || {}).forEach(([id, o]) => {
+    const st = o.status || 'new';
+    // Ordini chiusi dei giorni passati: nascosti dalla schermata, restano su Firebase.
+    if (['delivered','annullato','rifiutato'].includes(st)) {
+      const chiusura = o.deliveredAt || o.statusUpdatedAt || o.timestamp || 0;
+      if (chiusura && chiusura < inizioOggi.getTime()) return;
+    }
+    if (st === 'preorder') gruppi.preorder.push([id, o]);
+    else if (st === 'annullato') gruppi.annullati.push([id, o]);
+    else if (st === 'rifiutato') gruppi.rifiutati.push([id, o]);
+    else if (gruppi[st]) gruppi[st].push([id, o]);
+    else gruppi.new.push([id, o]);
+    sezioni[isOrdineCassa(o) ? 'cassa' : 'app'].push([id, o]);
+  });
 
-const activeOrders = gruppi.new.length + gruppi.accettato.length + gruppi.preparing.length + gruppi.delayed.length + gruppi.ready.length + gruppi.picked.length + gruppi.delivering.length;
-document.getElementById('dashboardActiveOrders').textContent = activeOrders;
-document.getElementById('dashboardTotalOrders').textContent = activeOrders + gruppi.delivered.length + gruppi.annullati.length + gruppi.rifiutati.length + gruppi.preorder.length;
-document.getElementById('dashboardDeliveredOrders').textContent = gruppi.delivered.length;
+  Object.keys(gruppi).forEach(k => gruppi[k].sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0)));
 
-const badge = document.getElementById('newOrdersBadge');
-const mobileBadge = document.getElementById('newOrdersBadgeMobile');
-if (activeOrders > 0) {
-  badge.textContent = activeOrders; badge.style.display = 'inline';
-  if (mobileBadge) { mobileBadge.textContent = activeOrders; mobileBadge.style.display = 'inline'; }
-} else {
-  badge.style.display = 'none';
-  if (mobileBadge) mobileBadge.style.display = 'none';
-}
+  document.getElementById('statNew').textContent = gruppi.new.length;
+  document.getElementById('statAccettati').textContent = gruppi.accettato.length;
+  document.getElementById('statPreparing').textContent = gruppi.preparing.length;
+  document.getElementById('statDelayed').textContent = gruppi.delayed.length;
+  document.getElementById('statReady').textContent = gruppi.ready.length;
+  document.getElementById('statPicked').textContent = gruppi.picked.length;
+  document.getElementById('statDelivering').textContent = gruppi.delivering.length;
+  document.getElementById('statDelivered').textContent = gruppi.delivered.length;
+  document.getElementById('statAnnullati').textContent = gruppi.annullati.length;
+  document.getElementById('statRifiutati').textContent = gruppi.rifiutati.length;
+  document.getElementById('statPreOrder').textContent = gruppi.preorder.length;
 
-if (!activeOrders && !gruppi.delivered.length && !gruppi.annullati.length && !gruppi.rifiutati.length && !gruppi.preorder.length) {
-list.innerHTML = '<div class="orders-empty"><i class="fas fa-inbox"></i><p>Nessun ordine</p></div>'; return;
-}
+  const activeOrders = gruppi.new.length + gruppi.accettato.length + gruppi.preparing.length + gruppi.delayed.length + gruppi.ready.length + gruppi.picked.length + gruppi.delivering.length;
+  document.getElementById('dashboardActiveOrders').textContent = activeOrders;
+  document.getElementById('dashboardTotalOrders').textContent = activeOrders + gruppi.delivered.length + gruppi.annullati.length + gruppi.rifiutati.length + gruppi.preorder.length;
+  document.getElementById('dashboardDeliveredOrders').textContent = gruppi.delivered.length;
 
-const titoli = { new: '🆕 Nuovi (in attesa)', accettato: '✅ ACCETTATO', preparing: '🍕 In Preparazione', delayed: '⏰ In Ritardo', ready: '✅ Pronti (ritiro fattorino)', picked: '📦 Ritirati dal fattorino', delivering: '🛵 In Consegna', delivered: '🎉 Consegnati' };
-let html = '';
+  const badge = document.getElementById('newOrdersBadge');
+  const mobileBadge = document.getElementById('newOrdersBadgeMobile');
+  if (activeOrders > 0) {
+    badge.textContent = activeOrders;
+    badge.style.display = 'inline';
+    if (mobileBadge) { mobileBadge.textContent = activeOrders; mobileBadge.style.display = 'inline'; }
+  } else {
+    badge.style.display = 'none';
+    if (mobileBadge) mobileBadge.style.display = 'none';
+  }
 
-const oggiPreorder = toLocalISODate();
-const preorderOggi = gruppi.preorder.filter(([, o]) => !o.scheduledDate || o.scheduledDate <= oggiPreorder);
-const preorderFuturi = gruppi.preorder.filter(([, o]) => o.scheduledDate && o.scheduledDate > oggiPreorder)
-  .sort((a, b) => `${a[1].scheduledDate} ${a[1].scheduledTime || ''}`.localeCompare(`${b[1].scheduledDate} ${b[1].scheduledTime || ''}`));
-if (preorderOggi.length > 0) {
-html += `<div class="orders-group-title preorder">📅 PRE-ORDINI DI OGGI (${preorderOggi.length})</div><div class="orders-grid">${renderOrderCards(preorderOggi, 'preorder')}</div>`;
-}
-if (preorderFuturi.length > 0) {
-const futuriPerGiorno = {};
-preorderFuturi.forEach(entry => {
-  const giorno = entry[1].scheduledDate;
-  if (!futuriPerGiorno[giorno]) futuriPerGiorno[giorno] = [];
-  futuriPerGiorno[giorno].push(entry);
-});
-Object.keys(futuriPerGiorno).sort().forEach(giorno => {
-  const chiave = 'preorderFuturi-' + giorno;
-  const etichetta = formatPreorderDate(giorno).fullLabel;
-  html += `<div class="orders-accordion preorder-futuri ${accordionState[chiave] ? 'open' : ''}">
-<div class="orders-accordion-header" onclick="toggleAccordion('${chiave}')"><div class="accordion-left"><span class="icon">📅</span><span>Ordini per ${escapeAttr(etichetta)}</span><span class="count">${futuriPerGiorno[giorno].length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
+  const titoli = { new: '🆕 Nuovi (in attesa)', accettato: '✅ ACCETTATO', preparing: '🍕 In Preparazione', delayed: '⏰ In Ritardo', ready: '✅ Pronti (ritiro fattorino)', picked: '📦 Ritirati dal fattorino', delivering: '🛵 In Consegna', delivered: '🎉 Consegnati' };
+
+  function gruppiDa(entries) {
+    const g = { new: [], accettato: [], preparing: [], delayed: [], ready: [], picked: [], delivering: [], delivered: [], annullati: [], rifiutati: [], preorder: [] };
+    entries.forEach(([id, o]) => {
+      const st = o.status || 'new';
+      if (st === 'preorder') g.preorder.push([id, o]);
+      else if (st === 'annullato') g.annullati.push([id, o]);
+      else if (st === 'rifiutato') g.rifiutati.push([id, o]);
+      else if (g[st]) g[st].push([id, o]);
+      else g.new.push([id, o]);
+    });
+    Object.keys(g).forEach(k => g[k].sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0)));
+    return g;
+  }
+
+  function htmlSezione(entries, chiave, titolo, icona) {
+    let html = `<div class="orders-source-title ${chiave}"><span>${icona} ${titolo}</span><span class="orders-source-count">${entries.length}</span></div>`;
+    if (!entries.length) return html + '<div class="orders-source-empty">Nessun ordine</div>';
+
+    const g = gruppiDa(entries);
+    const oggiPreorder = toLocalISODate();
+    const preorderOggi = g.preorder.filter(([, o]) => !o.scheduledDate || o.scheduledDate <= oggiPreorder);
+    const preorderFuturi = g.preorder.filter(([, o]) => o.scheduledDate && o.scheduledDate > oggiPreorder)
+      .sort((a, b) => `${a[1].scheduledDate} ${a[1].scheduledTime || ''}`.localeCompare(`${b[1].scheduledDate} ${b[1].scheduledTime || ''}`));
+
+    if (preorderOggi.length > 0) {
+      html += `<div class="orders-group-title preorder">📅 PRE-ORDINI DI OGGI (${preorderOggi.length})</div><div class="orders-grid">${renderOrderCards(preorderOggi, 'preorder')}</div>`;
+    }
+    if (preorderFuturi.length > 0) {
+      const futuriPerGiorno = {};
+      preorderFuturi.forEach(entry => {
+        const giorno = entry[1].scheduledDate;
+        if (!futuriPerGiorno[giorno]) futuriPerGiorno[giorno] = [];
+        futuriPerGiorno[giorno].push(entry);
+      });
+      Object.keys(futuriPerGiorno).sort().forEach(giorno => {
+        const chiaveAccordion = chiave + '-preorderFuturi-' + giorno;
+        const etichetta = formatPreorderDate(giorno).fullLabel;
+        html += `<div class="orders-accordion preorder-futuri ${accordionState[chiaveAccordion] ? 'open' : ''}">
+<div class="orders-accordion-header" onclick="toggleAccordion('${chiaveAccordion}')"><div class="accordion-left"><span class="icon">📅</span><span>Pre-ordini per ${escapeAttr(etichetta)}</span><span class="count">${futuriPerGiorno[giorno].length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
 <div class="orders-accordion-body"><div class="orders-grid">${renderOrderCards(futuriPerGiorno[giorno], 'preorder')}</div></div></div>`;
-});
-}
+      });
+    }
 
-['new', 'accettato', 'preparing', 'delayed', 'ready', 'picked', 'delivering'].forEach(stato => {
-if (!gruppi[stato].length) return;
-html += `<div class="orders-group-title ${stato}">${titoli[stato]} (${gruppi[stato].length})</div><div class="orders-grid">${renderOrderCards(gruppi[stato])}</div>`;
-});
+    ['new', 'accettato', 'preparing', 'delayed', 'ready', 'picked', 'delivering'].forEach(stato => {
+      if (!g[stato].length) return;
+      html += `<div class="orders-group-title ${stato}">${titoli[stato]} (${g[stato].length})</div><div class="orders-grid">${renderOrderCards(g[stato])}</div>`;
+    });
 
-if (gruppi.delivered.length > 0) {
-html += `<div class="orders-accordion consegnati ${accordionState.consegnati ? 'open' : ''}">
-<div class="orders-accordion-header" onclick="toggleAccordion('consegnati')"><div class="accordion-left"><span class="icon">🎉</span><span>ORDINI CONSEGNATI</span><span class="count">${gruppi.delivered.length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
-<div class="orders-accordion-body"><div class="orders-grid">${renderOrderCards(gruppi.delivered)}</div></div></div>`;
-}
-if (gruppi.annullati.length > 0) {
-html += `<div class="orders-accordion annullati ${accordionState.annullati ? 'open' : ''}">
-<div class="orders-accordion-header" onclick="toggleAccordion('annullati')"><div class="accordion-left"><span class="icon">🗑️</span><span>ORDINI ANNULLATI DAL CLIENTE</span><span class="count">${gruppi.annullati.length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
-<div class="orders-accordion-body"><div class="orders-grid">${renderOrderCards(gruppi.annullati, 'annullati')}</div></div></div>`;
-}
-if (gruppi.rifiutati.length > 0) {
-html += `<div class="orders-accordion rifiutati ${accordionState.rifiutati ? 'open' : ''}">
-<div class="orders-accordion-header" onclick="toggleAccordion('rifiutati')"><div class="accordion-left"><span class="icon">❌</span><span>ORDINI RIFIUTATI DALLA PIZZERIA</span><span class="count">${gruppi.rifiutati.length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
-<div class="orders-accordion-body"><div class="orders-grid">${renderOrderCards(gruppi.rifiutati, 'rifiutati')}</div></div></div>`;
-}
-list.innerHTML = html;
+    if (g.delivered.length > 0) {
+      const chiaveAccordion = chiave + '-consegnati';
+      html += `<div class="orders-accordion consegnati ${accordionState[chiaveAccordion] ? 'open' : ''}">
+<div class="orders-accordion-header" onclick="toggleAccordion('${chiaveAccordion}')"><div class="accordion-left"><span class="icon">🎉</span><span>ORDINI CONSEGNATI</span><span class="count">${g.delivered.length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
+<div class="orders-accordion-body"><div class="orders-grid">${renderOrderCards(g.delivered)}</div></div></div>`;
+    }
+    if (g.annullati.length > 0) {
+      const chiaveAccordion = chiave + '-annullati';
+      const titoloAnnullati = chiave === 'cassa' ? 'ORDINI IN CASSA ANNULLATI' : 'ORDINI ANNULLATI DAL CLIENTE';
+      html += `<div class="orders-accordion annullati ${accordionState[chiaveAccordion] ? 'open' : ''}">
+<div class="orders-accordion-header" onclick="toggleAccordion('${chiaveAccordion}')"><div class="accordion-left"><span class="icon">🗑️</span><span>${titoloAnnullati}</span><span class="count">${g.annullati.length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
+<div class="orders-accordion-body"><div class="orders-grid">${renderOrderCards(g.annullati, 'annullati')}</div></div></div>`;
+    }
+    if (g.rifiutati.length > 0) {
+      const chiaveAccordion = chiave + '-rifiutati';
+      const titoloRifiutati = chiave === 'cassa' ? 'ORDINI IN CASSA RIFIUTATI' : 'ORDINI RIFIUTATI DALLA PIZZERIA';
+      html += `<div class="orders-accordion rifiutati ${accordionState[chiaveAccordion] ? 'open' : ''}">
+<div class="orders-accordion-header" onclick="toggleAccordion('${chiaveAccordion}')"><div class="accordion-left"><span class="icon">❌</span><span>${titoloRifiutati}</span><span class="count">${g.rifiutati.length}</span></div><span class="accordion-arrow"><i class="fas fa-chevron-down"></i></span></div>
+<div class="orders-accordion-body"><div class="orders-grid">${renderOrderCards(g.rifiutati, 'rifiutati')}</div></div></div>`;
+    }
+    return html;
+  }
+
+  list.innerHTML = htmlSezione(sezioni.app, 'app', 'Ordini app', '📱') + htmlSezione(sezioni.cassa, 'cassa', 'Ordini in cassa', '🧾');
 }
 
 function renderOrderCards(ordersList, tipo = '') {
@@ -1787,10 +1835,10 @@ ah = `${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${escapeAtt
 if (o.motivoRifiuto) motivoMessage = `<div class="order-reject-message"><strong>❌ Motivo:</strong> ${sanitize(o.motivoRifiuto)}</div>`;
 } else {
 const st = o.status || 'new';
-if (st === 'new') ah = `<button class="btn-accept" onclick="accettaOrdine('${escapeAttr(id)}')">✅ Accetta</button>${btnRistampa}<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button><button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
-else if (st === 'accettato') ah = `<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button>${btnRistampa}${btnWhatsApp}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
-else if (st === 'preparing') ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
-else if (st === 'delayed') { if (o.delayNote) motivoMessage = `<div class="order-reject-message" style="border-left-color:#f59e0b;"><strong>⏰ Nota ritardo:</strong> ${escapeAttr(o.delayNote)}</div>`; ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">Rifiuta</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`; }
+if (st === 'new') ah = `${isOrdineCassa(o) ? '' : `<button class="btn-accept" onclick="accettaOrdine('${escapeAttr(id)}')">✅ Accetta</button>`}${btnRistampa}<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button><button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">${isOrdineCassa(o) ? 'Annulla' : 'Rifiuta'}</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'accettato') ah = `<button class="btn-preparing" onclick="updateOrderStatus('${escapeAttr(id)}','preparing')">Prep</button>${btnRistampa}${btnWhatsApp}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">${isOrdineCassa(o) ? 'Annulla' : 'Rifiuta'}</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'preparing') ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">${isOrdineCassa(o) ? 'Annulla' : 'Rifiuta'}</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
+else if (st === 'delayed') { if (o.delayNote) motivoMessage = `<div class="order-reject-message" style="border-left-color:#f59e0b;"><strong>⏰ Nota ritardo:</strong> ${escapeAttr(o.delayNote)}</div>`; ah = `<button class="btn-ready" onclick="updateOrderStatus('${escapeAttr(id)}','ready')">Pronto</button>${btnRistampa}<button class="btn-preparing" style="background:#f59e0b;color:white;" onclick="setOrderDelayed('${escapeAttr(id)}')">Ritardo</button><button class="btn-rifiuta" onclick="rifiutaOrdine('${escapeAttr(id)}')">${isOrdineCassa(o) ? 'Annulla' : 'Rifiuta'}</button><button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`; }
 else if (st === 'ready') ah = o.type === 'pickup' ? `<button class="btn-ready" style="background:#8b5cf6;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivered','${escapeAttr(o.type)}')">Ritirato</button>${btnRistampa}${btnWhatsApp}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>` : `<button class="btn-ready" style="background:#8b5cf6;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','picked','${escapeAttr(o.type)}')">📦 Ritirato dal fattorino</button>${btnRistampa}<button class="btn-delete" onclick="deleteOrder('${escapeAttr(id)}')">Elimina</button>`;
 else if (st === 'picked') ah = `<button class="btn-ready" style="background:#ec4899;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivering','${escapeAttr(o.type)}')">🛵 In consegna</button>${btnRistampa}<span style="color:#8b5cf6;font-size:0.8rem;">Fattorino ha ritirato</span>`;
 else if (st === 'delivering') ah = `<button class="btn-ready" style="background:#22c55e;color:white;" onclick="updateOrderStatus('${escapeAttr(id)}','delivered','${escapeAttr(o.type)}')">🎉 Consegnato</button>${btnRistampa}${btnWhatsApp}<span style="color:#ec4899;font-size:0.8rem;">Fattorino in viaggio</span>`;
@@ -1870,23 +1918,37 @@ async function setOrderDelayed(id) {
 
 async function rifiutaOrdine(id) {
   if (!requireAdmin()) return;
-  const isPreorder = (ordersCache[id] || {}).status === 'preorder';
-  const mot = await showPrompt(isPreorder ? 'Annulla pre-ordine' : 'Rifiuta Ordine', 'Motivo per il cliente (facoltativo):', 'Es: Non possiamo prendere questo pre-ordine', isPreorder ? 'Non possiamo prendere questo pre-ordine' : 'Troppi ordini');
+  const ordine = ordersCache[id] || {};
+  const isPreorder = ordine.status === 'preorder';
+  const ordineCassa = isOrdineCassa(ordine);
+  const titoloPrompt = ordineCassa ? (isPreorder ? 'Annulla pre-ordine in cassa' : 'Annulla ordine in cassa') : (isPreorder ? 'Annulla pre-ordine' : 'Rifiuta Ordine');
+  const testoPrompt = ordineCassa ? 'Motivo interno (facoltativo):' : 'Motivo per il cliente (facoltativo):';
+  const esempioPrompt = ordineCassa ? 'Es: Cliente ha chiamato e annullato' : (isPreorder ? 'Es: Non possiamo prendere questo pre-ordine' : 'Troppi ordini');
+  const mot = await showPrompt(titoloPrompt, testoPrompt, esempioPrompt, isPreorder && !ordineCassa ? 'Non possiamo prendere questo pre-ordine' : (ordineCassa ? '' : 'Troppi ordini'));
   if (mot === null) return;
   const updates = {};
-  updates['ordini/' + id + '/status'] = 'rifiutato';
-  updates['ordini/' + id + '/motivoRifiuto'] = sanitize(mot);
-  updates['ordini/' + id + '/timestampRifiuto'] = Date.now();
-  updates['ordini/' + id + '/stampato'] = true;
+  if (ordineCassa) {
+    updates['ordini/' + id + '/status'] = 'annullato';
+    updates['ordini/' + id + '/motivoAnnullamento'] = sanitize(mot);
+    updates['ordini/' + id + '/timestampAnnullamento'] = Date.now();
+    updates['ordini/' + id + '/statusUpdatedAt'] = Date.now();
+  } else {
+    updates['ordini/' + id + '/status'] = 'rifiutato';
+    updates['ordini/' + id + '/motivoRifiuto'] = sanitize(mot);
+    updates['ordini/' + id + '/timestampRifiuto'] = Date.now();
+    updates['ordini/' + id + '/statusUpdatedAt'] = Date.now();
+    updates['ordini/' + id + '/stampato'] = true;
+  }
   updates['deliveryPool/' + id] = null;
   updates['deliveryClaims/' + id] = null;
   try {
     await db.ref().update(updates);
-    showToast(isPreorder ? '❌ Pre-ordine annullato, cliente avvisato' : '❌ Ordine rifiutato');
+    showToast(ordineCassa ? '🗑️ Ordine in cassa annullato' : (isPreorder ? '❌ Pre-ordine annullato, cliente avvisato' : '❌ Ordine rifiutato'));
     renderOrders(ordersCache);
     notifyClients();
   } catch (e) { showToast('❌ ' + e.message); }
 }
+
 async function deleteOrder(id) {
   if (!requireAdmin()) return;
   if (!await showConfirm('Eliminare Ordine?', 'Azione irreversibile.')) return;
@@ -1917,6 +1979,7 @@ else if (old.status !== o.status || old.delayMinutes !== o.delayMinutes) changed
 });
 if (!isFirstLoad) {
 added.forEach(o => {
+  if (isOrdineCassa(o)) return;
   if (o.status === 'preorder') {
     playAdminNotification(
       `📅 Pre-ordine ${o.orderId || o.id}`,
@@ -1936,7 +1999,7 @@ added.forEach(o => {
 }
 changed.forEach(({ old, new: o }) => {
   const msgs = { 'accettato': '✅ ACCETTATO!', 'preparing': '🍕 In preparazione', 'delayed': `⏰ In ritardo (${o.delayMinutes||10}m)`, 'ready': '✅ Pronto!', 'picked': '📦 Ritirati', 'delivering': '🛵 In consegna', 'delivered': '🎉 Consegnato!', 'annullato': '🗑️ ANNULLATO', 'rifiutato': '❌ RIFIUTATO' };
-  if (!isFirstLoad && old && old.status === 'preorder' && o.status === 'new') {
+  if (!isFirstLoad && !isOrdineCassa(o) && old && old.status === 'preorder' && o.status === 'new') {
     playAdminNotification(
       `🆕 Nuovo ordine ${o.orderId || o.id}`,
       `${o.customerName || 'Cliente'} - €${parseFloat(o.finalTotal || 0).toFixed(2)} - ${o.type === 'delivery' ? 'Consegna' : 'Ritiro'}`,
@@ -1944,7 +2007,7 @@ changed.forEach(({ old, new: o }) => {
     );
     showToast(`🆕 Pre-ordine ${o.orderId || o.id} trasformato in ordine`);
   }
-  if (msgs[o.status]) {
+  if (msgs[o.status] && !isOrdineCassa(o)) {
     showToast(`${msgs[o.status]} (${o.orderId||o.id})`);
     if (!isFirstLoad && (o.status === 'annullato' || o.status === 'rifiutato')) {
       playAdminNotification(
@@ -2532,6 +2595,9 @@ function buildDeliveryPoolEntry(order, readyAt) {
   if (Number.isFinite(delay) && delay >= 0) entry.delayMinutes = delay;
   if (order.scheduledTime) entry.scheduledTime = String(order.scheduledTime);
   if (order.paymentMethod) entry.paymentMethod = String(order.paymentMethod);
+  if (order.source) entry.source = String(order.source);
+  if (order.manualOrder === true) entry.manualOrder = true;
+  if (order.paymentStatus) entry.paymentStatus = String(order.paymentStatus);
   return entry;
 }
 
@@ -2719,7 +2785,7 @@ function rimuoviProdottoCassa(i){cassaItems.splice(i,1);renderCassaItems();}
 function totaleCassa(){const sub=cassaItems.reduce((s,x)=>s+x.price*x.qty,0);const fee=document.getElementById('cassaTipo').value==='delivery'?(parseFloat(document.getElementById('cassaCostoConsegna').value)||0):0;return{sub:sub,fee:fee,total:sub+fee};}
 function renderCassaItems(){const el=document.getElementById('cassaItems');if(!cassaItems.length){el.innerHTML='<p style="color:#8a7a5a;">Nessun prodotto aggiunto</p>';}else{const gruppi={};cassaItems.forEach((x,i)=>{const cat=x.cat||'Altro';(gruppi[cat]=gruppi[cat]||[]).push({x:x,i:i});});el.innerHTML=Object.keys(gruppi).map(cat=>'<div style="margin-top:10px;"><div style="color:var(--gold);font-weight:800;text-transform:uppercase;font-size:.82rem;margin-bottom:2px;">'+escapeAttr(cat)+'</div>'+gruppi[cat].map(o=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(212,168,75,.25);"><span>'+escapeAttr(o.x.name)+'<br><button type="button" class="pos-qty" onclick="cambiaQtyCassa('+o.i+',-1)">−</button> <b>x'+o.x.qty+'</b> <button type="button" class="pos-qty" onclick="cambiaQtyCassa('+o.i+',1)">+</button>'+(o.x.note?'<br><small>📝 '+escapeAttr(o.x.note)+'</small>':'')+'</span><span>€'+(o.x.price*o.x.qty).toFixed(2)+' <button type="button" onclick="rimuoviProdottoCassa('+o.i+')" style="background:none;border:none;color:#f87171;font-weight:800;">✕</button></span></div>').join('')+'</div>').join('');}document.getElementById('cassaTotale').textContent='Totale €'+totaleCassa().total.toFixed(2);}
 document.getElementById('cassaCostoConsegna').addEventListener('input',renderCassaItems);
-async function salvaOrdineCassa(){if(!requireAdmin())return;const nome=sanitize(document.getElementById('cassaNome').value);const telefono=sanitize(document.getElementById('cassaTelefono').value);const data=document.getElementById('cassaData').value;const ora=document.getElementById('cassaOra').value;const tipo=document.getElementById('cassaTipo').value;const indirizzo=sanitize(document.getElementById('cassaIndirizzo').value);if(!nome){showToast('⚠️ Inserisci il nome');return;}if(!data||!ora){showToast('⚠️ Inserisci data e ora');return;}if(!cassaItems.length){showToast('⚠️ Aggiungi almeno un prodotto');return;}if(tipo==='delivery'&&!indirizzo){showToast('⚠️ Inserisci l’indirizzo');return;}if(tipo==='delivery'&&!telefono){showToast('⚠️ Inserisci il telefono per la consegna');return;}const btn=document.getElementById('cassaSalva');btn.disabled=true;btn.textContent='Salvataggio…';try{const t=totaleCassa();const oggi=toLocalISODate();const isPre=data>oggi;const ref=db.ref('ordini').push();const snap=await db.ref('counter/ordini').transaction(c=>(c||0)+1);const oid='ORD-'+String(snap.snapshot.val()).padStart(5,'0');const items=cassaItems.map(x=>({name:x.name,price:x.price,qty:x.qty,cat:x.cat,note:x.note||''}));const order={orderId:oid,ownerUid:adminUser.uid,userId:adminUser.uid,customerName:nome,customerPhone:telefono,address:tipo==='delivery'?indirizzo:'',notes:sanitize(document.getElementById('cassaNote').value),type:tipo,scheduledTime:ora,isPreOrder:isPre,scheduledDate:data,items:items,productsTotal:t.sub,deliveryFee:t.fee,finalTotal:t.total,customerLat:null,customerLng:null,customerLocationSource:null,deliveryDistanceKm:null,deliveryDistanceType:null,deliveryDurationMin:null,pushToken:null,promoUsesCounted:true,status:isPre?'preorder':'new',timestamp:Date.now(),source:'cassa',manualOrder:true,paymentStatus:document.getElementById('cassaPagamento').value,paymentMethod:document.getElementById('cassaPagamento').value==='paid'?'pagato_in_cassa':'da_pagare'};await ref.set(order);if(tipo==='delivery'&&!isPre)await db.ref('deliveryPool/'+ref.key).set(buildDeliveryPoolEntry(order,Date.now()));chiudiOrdineCassa();showToast('✅ Ordine in cassa salvato: '+oid);}catch(e){showToast('❌ '+e.message);}finally{btn.disabled=false;btn.textContent='Salva ordine';}}
+async function salvaOrdineCassa(){if(!requireAdmin())return;const nome=sanitize(document.getElementById('cassaNome').value);const telefono=sanitize(document.getElementById('cassaTelefono').value);const data=document.getElementById('cassaData').value;const ora=document.getElementById('cassaOra').value;const tipo=document.getElementById('cassaTipo').value;const indirizzo=sanitize(document.getElementById('cassaIndirizzo').value);if(!nome){showToast('⚠️ Inserisci il nome');return;}if(!data||!ora){showToast('⚠️ Inserisci data e ora');return;}if(!cassaItems.length){showToast('⚠️ Aggiungi almeno un prodotto');return;}if(tipo==='delivery'&&!indirizzo){showToast('⚠️ Inserisci l’indirizzo');return;}if(tipo==='delivery'&&!telefono){showToast('⚠️ Inserisci il telefono per la consegna');return;}const btn=document.getElementById('cassaSalva');btn.disabled=true;btn.textContent='Salvataggio…';try{const t=totaleCassa();const oggi=toLocalISODate();const isPre=data>oggi;const ref=db.ref('ordini').push();const snap=await db.ref('counter/ordini').transaction(c=>(c||0)+1);const oid='ORD-'+String(snap.snapshot.val()).padStart(5,'0');const items=cassaItems.map(x=>({name:x.name,price:x.price,qty:x.qty,cat:x.cat,note:x.note||''}));const order={orderId:oid,ownerUid:adminUser.uid,userId:adminUser.uid,customerName:nome,customerPhone:telefono,address:tipo==='delivery'?indirizzo:'',notes:sanitize(document.getElementById('cassaNote').value),type:tipo,scheduledTime:ora,isPreOrder:isPre,scheduledDate:data,items:items,productsTotal:t.sub,deliveryFee:t.fee,finalTotal:t.total,customerLat:null,customerLng:null,customerLocationSource:null,deliveryDistanceKm:null,deliveryDistanceType:null,deliveryDurationMin:null,pushToken:null,promoUsesCounted:true,status:isPre?'preorder':'accettato',accettatoIl:isPre?null:Date.now(),statusUpdatedAt:Date.now(),suppressAdminNotification:true,printOnSave:!isPre,timestamp:Date.now(),source:'cassa',manualOrder:true,paymentStatus:document.getElementById('cassaPagamento').value,paymentMethod:document.getElementById('cassaPagamento').value==='paid'?'pagato_in_cassa':'da_pagare'};await ref.set(order);if(tipo==='delivery'&&!isPre)await db.ref('deliveryPool/'+ref.key).set(buildDeliveryPoolEntry(order,Date.now()));chiudiOrdineCassa();showToast(isPre?'✅ Pre-ordine in cassa salvato: '+oid:'✅ Ordine in cassa salvato e in stampa: '+oid);}catch(e){showToast('❌ '+e.message);}finally{btn.disabled=false;btn.textContent='Salva ordine';}}
 </script>
 
 </body>
