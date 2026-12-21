@@ -14,6 +14,7 @@
 <link href="assets/fontawesome/all.min.css" rel="stylesheet">
 <link href="assets/fonts/fonts.css" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -778,6 +779,33 @@ messagingSenderId: "686300112893",
 appId: "1:686300112893:web:e147b82f91374f12db1b94"
 };
 firebase.initializeApp(firebaseConfig);
+// --- Firebase App Check (reCAPTCHA v3), preparazione in monitoraggio ---
+// Sostituire il segnaposto con la site key PUBBLICA reCAPTCHA v3 già registrata
+// in Firebase per l'app web "teogra". Non inserire mai la secret key nel codice.
+// Finché resta il segnaposto (o se App Check non si avvia), l'app continua a
+// funzionare come ora: questo è sicuro solo con enforcement spento/monitoraggio.
+const APP_CHECK_RECAPTCHA_V3_SITE_KEY = '6LeRSk0uAAAAAP9urk0RhLo0olZplAcWvpMwmAv2';
+(function attivaAppCheckInMonitoraggio() {
+  try {
+    const isLocalDebug = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') &&
+      new URLSearchParams(location.search).get('appCheckDebug') === '1';
+    if (isLocalDebug) self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    const hasRealSiteKey = APP_CHECK_RECAPTCHA_V3_SITE_KEY &&
+      !APP_CHECK_RECAPTCHA_V3_SITE_KEY.startsWith('__INSERIRE_');
+    if (!hasRealSiteKey && !isLocalDebug) {
+      console.warn('[App Check] Site key non ancora inserita: continuo senza App Check (solo monitoraggio).');
+      return;
+    }
+    if (!firebase.appCheck) {
+      console.warn('[App Check] Libreria non disponibile: continuo senza App Check (solo monitoraggio).');
+      return;
+    }
+    firebase.appCheck().activate(APP_CHECK_RECAPTCHA_V3_SITE_KEY, true);
+  } catch (e) {
+    console.warn('[App Check] Avvio non riuscito: continuo senza App Check (solo monitoraggio).', e);
+  }
+})();
+
 const db = firebase.database();
 const storage = firebase.storage();
 
