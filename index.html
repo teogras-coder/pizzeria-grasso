@@ -2421,6 +2421,7 @@ function updateLiveTopOverlay(){
 
 let orderPollingInterval=null;
 let activeOrderFirebaseListeners={};
+const pendingCancelOrderIds=new Set();
 function stopOrderStatusTracking(){
   if(orderPollingInterval){clearInterval(orderPollingInterval);orderPollingInterval=null;}
   Object.keys(activeOrderFirebaseListeners).forEach(oid=>{
@@ -2449,6 +2450,9 @@ function markLocalOrderClosed(localOrder,reason){
 function isPermissionDenied(e){return !!e&&String(e.code||e.message||e).toLowerCase().includes('permission');}
 function applyRemoteOrderStatus(localOrder,d){
   if(!localOrder)return;
+  /* Durante l'annullamento Firebase può mostrare subito lo stato locale non ancora
+     confermato dal server. Non chiudere LIVE/notifica finché la scrittura non è salvata. */
+  if(pendingCancelOrderIds.has(localOrder.orderId))return;
   if(!d){markLocalOrderClosed(localOrder,'Questo ordine non è più presente in pizzeria.');return;}
   if(d.orderId!==localOrder.orderId||!d.status){markLocalOrderClosed(localOrder,'Questo ordine non è più attivo.');return;}
   if(d.ownerUid&&localOrder.ownerUid&&d.ownerUid!==localOrder.ownerUid){markLocalOrderClosed(localOrder,'Questo ordine non è più attivo su questo telefono.');return;}
@@ -2984,7 +2988,7 @@ function renderOrderTracker(s, mr, ot, delayMinutes, assignedName, delayNote) {
 
 function puoAnnullareOrdine(order){if(!order)return false;if(order.status==='new'||order.status==='preorder')return true;return false;}
 async function annullaOrdine(orderId){
-if(!orderId)return;
+if(!orderId||pendingCancelOrderIds.has(orderId))return;
 const localOrder=getLocalOrders().find(o=>o.orderId===orderId);
 if(!localOrder||!isValidFirebaseKey(localOrder.firebaseKey)){showToast('🚫 Per annullare questo ordine chiama la pizzeria');return;}
 const key=localOrder.firebaseKey;
@@ -3000,14 +3004,16 @@ try{
 const authUser=await ensureAuthUser();
 if(!authUser||!authUser.uid){showToast('⚠️ Connessione non pronta: riprova tra un attimo');return;}
 let fresh=await readFreshOrder();
-if(!fresh){showToast('❌ Ordine non trovato sul server');return;}
-if(fresh._ownerMismatch){showToast('🚫 Per annullare questo ordine chiama la pizzeria');return;}
-applyRemoteOrderStatus(localOrder,fresh);
+if(!fresh){pendingCancelOrderIds.delete(orderId);showToast('❌ Ordine non trovato sul server');renderMyOrders();return;}
+if(fresh._ownerMismatch){pendingCancelOrderIds.delete(orderId);showToast('🚫 Per annullare questo ordine chiama la pizzeria');renderMyOrders();return;}
 if(fresh.status!=='preorder'&&fresh.status!=='new'){
+  pendingCancelOrderIds.delete(orderId);
+  applyRemoteOrderStatus(localOrder,fresh);
   showToast(cancelBlockedMessage(fresh.status));
   renderMyOrders();updateLiveTopOverlay();return;
 }
 const conferma=await showConfirm("Vuoi davvero annullare questo ordine?");if(!conferma)return;
+pendingCancelOrderIds.add(orderId);renderMyOrders();
 /* Ricontrollo subito prima della scrittura: se nel frattempo è stato accettato, non annullare. */
 fresh=await readFreshOrder();
 if(!fresh){showToast('❌ Ordine non trovato sul server');return;}
@@ -3017,10 +3023,15 @@ if(fresh.status!=='preorder'&&fresh.status!=='new'){
   showToast(cancelBlockedMessage(fresh.status));
   renderMyOrders();updateLiveTopOverlay();return;
 }
-await db.ref('ordini/'+key).update({status:'annullato',motivoAnnullamento:'Annullato dal cliente',annullatoIl:Date.now()});
+const annullatoIl=Date.now();
+await db.ref('ordini/'+key).update({status:'annullato',motivoAnnullamento:'Annullato dal cliente',annullatoIl:annullatoIl,statusUpdatedAt:annullatoIl});
+const salvato=await readFreshOrder();
+if(!salvato||salvato.status!=='annullato')throw new Error('CANCEL_NOT_SAVED');
+pendingCancelOrderIds.delete(orderId);
 let localOrders=getLocalOrders();localOrders=localOrders.map(o=>o.orderId===orderId?{...o,status:'annullato',motivoAnnullamento:'Annullato dal cliente'}:o);
 localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(localOrders));renderMyOrders();updateNavLiveDotOld();updateLiveTopOverlay();startOrderStatusTracking();mostraModalChiusura('annullato','Hai annullato il tuo ordine.',orderId);
 }catch(e){
+  pendingCancelOrderIds.delete(orderId);
   console.error(e);
   if(isPermissionDenied(e)){
     try{
@@ -3028,9 +3039,9 @@ localStorage.setItem('pizzeria_grasso_orders',JSON.stringify(localOrders));rende
       if(fresh){applyRemoteOrderStatus(localOrder,fresh);renderMyOrders();updateLiveTopOverlay();}
       if(fresh&&!fresh._ownerMismatch&&fresh.status!=='preorder'&&fresh.status!=='new'){showToast(cancelBlockedMessage(fresh.status));return;}
     }catch(_){}
-    showToast('🚫 Annullamento non possibile: chiama la pizzeria');return;
+    showToast('🚫 Annullamento non salvato: chiama la pizzeria 0884 660377');renderMyOrders();updateLiveTopOverlay();return;
   }
-  showToast('❌ Errore annullamento');
+  showToast('❌ Annullamento non salvato: riprova o chiama la pizzeria 0884 660377');renderMyOrders();updateLiveTopOverlay();
 }
 }
 
@@ -3092,7 +3103,7 @@ const isCompleted=(s==='delivered');
 const safeOid=escapeHtml(x.orderId||'');
 const reviewBtnHtml=isCompleted&&!x.reviewed?`<button class="btn-review-order" onclick="openReviewForOrder('${safeOid}')">⭐ Recensisci</button>`:'';
 const feeNote=ot==='delivery'&&x.deliveryFee?`<div style="color:#a08b6d;font-size:.75rem;text-align:right;">Fattorino: €${Number(x.deliveryFee).toFixed(2)}</div>`:'';
-return`<div class="my-order-card" style="border-left-color:${bc}"><div class="my-order-header"><span class="my-order-id">📦 ${safeOid} ${preOrderBadge}</span><span class="my-order-date">${ds} • ${tl}</span></div><div class="my-order-items">${renderMyOrderItems(x)}</div>${feeNote}<div class="my-order-total">€${Number(x.total||0).toFixed(2)}</div>${tr}<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${puoAnnullare?`<button class="btn-cancel-order" onclick="annullaOrdine('${safeOid}')">🗑️ Annulla Ordine</button>`:''}${annullamentoInfo}${s==='annullato'?`<span style="color:#f87171;font-weight:bold;">🗑️ ORDINE ANNULLATO</span>`:''}${reviewBtnHtml}${x.reviewed?`<span class="btn-reviewed">✅ Già recensito</span>`:''}</div></div>`
+return`<div class="my-order-card" style="border-left-color:${bc}"><div class="my-order-header"><span class="my-order-id">📦 ${safeOid} ${preOrderBadge}</span><span class="my-order-date">${ds} • ${tl}</span></div><div class="my-order-items">${renderMyOrderItems(x)}</div>${feeNote}<div class="my-order-total">€${Number(x.total||0).toFixed(2)}</div>${tr}<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${puoAnnullare?`<button class="btn-cancel-order" ${pendingCancelOrderIds.has(x.orderId)?'disabled style="opacity:.65"':''} onclick="annullaOrdine('${safeOid}')">${pendingCancelOrderIds.has(x.orderId)?'⏳ Annullamento…':'🗑️ Annulla Ordine'}</button>`:''}${annullamentoInfo}${s==='annullato'?`<span style="color:#f87171;font-weight:bold;">🗑️ ORDINE ANNULLATO</span>`:''}${reviewBtnHtml}${x.reviewed?`<span class="btn-reviewed">✅ Già recensito</span>`:''}</div></div>`
 }).join('')
 }catch(e){l.innerHTML='<p style="color:red">Errore caricamento ordini</p>'}
 }
