@@ -1142,7 +1142,7 @@ const claimedNote = mode === 'my' && !order.assignedDriverUid
 return `<div class="order-card ${mode === 'my' ? 'my-order' : ''}">
 <div class="order-header"><span class="order-id">${sanitize(order.orderId || order.id)} <span style="color:#8a7a5a;font-size:0.75rem;font-weight:400;">(${timeStr})</span></span><span class="order-status ${statusClass}">${sanitize(statusText)}</span></div>
 <div class="order-customer"><i class="fas fa-user" style="color:var(--gold);margin-right:6px;"></i>${sanitize(order.customerName || 'N/A')}</div>
-<div class="order-info"><div><i class="fas fa-map-marker-alt"></i> <strong>${sanitize(order.address || 'Indirizzo non specificato')}</strong></div>${order.scheduledTime ? `<div><i class="fas fa-clock"></i> Orario richiesto: <strong>${sanitize(order.scheduledTime)}</strong></div>` : ''}${order.notes ? `<div style="color:var(--warning);margin-top:4px;"><i class="fas fa-sticky-note"></i> <strong>Note:</strong> ${sanitize(order.notes)}</div>` : ''}${claimedNote}</div>
+<div class="order-info"><div><i class="fas fa-map-marker-alt"></i> <strong>${sanitize(order.address || 'Indirizzo non specificato')}</strong></div>${order.scheduledTime ? `<div><i class="fas fa-clock"></i> Orario richiesto: <strong>${sanitize(order.scheduledTime)}</strong></div>` : ''}${order.notes ? `<div style="color:var(--warning);margin-top:4px;"><i class="fas fa-sticky-note"></i> <strong>Note consegna:</strong> ${sanitize(order.notes)}</div>` : ''}${claimedNote}</div>
 <div class="order-items">${itemsHtml}</div>
 <div class="order-total"><span>Totale da incassare</span><span>€${(parseFloat(order.finalTotal) || 0).toFixed(2)}</span></div>
 <div class="order-actions">${actionsHtml}</div></div>`;
