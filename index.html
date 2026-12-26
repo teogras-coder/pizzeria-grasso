@@ -811,7 +811,7 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
   <input type="tel" id="customerPhone" inputmode="tel" maxlength="16" placeholder="Es. 333 1234567" required oninput="onPhoneInputLive(this);persistCheckoutCustomerProfile()">
   <span id="phoneValidationHint" class="phone-hint">Inserisci un numero valido di 9 o 10 cifre (es. 333 1234567)</span>
 </div>
-<div class="form-group" id="addressGroup" style="display:none;"><label data-i18n="address_label">Indirizzo di Consegna (Via / Piazza e Civico) *</label><div style="display:flex;gap:8px;"><input type="text" id="customerStreet" placeholder="Via o Piazza" style="flex:3;" oninput="onDeliveryAddressInput()"><input type="text" id="customerNumber" placeholder="N. Civico" style="flex:1;" oninput="onDeliveryAddressInput()"></div><button class="gps-btn" id="gpsBtn" onclick="getGPSLocation()"><i class="fas fa-location-crosshairs"></i> <span data-i18n="use_gps">Rileva Posizione GPS</span></button></div>
+<div class="form-group" id="addressGroup" style="display:none;"><label data-i18n="address_label">Indirizzo di Consegna (Via / Piazza e Civico) *</label><div style="display:flex;gap:8px;"><input type="text" id="customerStreet" placeholder="Via o Piazza" style="flex:3;" oninput="onDeliveryAddressInput()"><input type="text" id="customerNumber" placeholder="N. Civico" style="flex:1;" oninput="onDeliveryAddressInput()"></div><button class="gps-btn" id="gpsBtn" onclick="getGPSLocation()"><i class="fas fa-location-crosshairs"></i> <span data-i18n="use_gps">Rileva Posizione GPS</span></button><div id="addressFallbackPanel" style="display:none;margin-top:10px;padding:12px;border:1px solid #f59e0b;border-radius:12px;background:rgba(245,158,11,.12);"><strong>📍 Via non riconosciuta dalla mappa</strong><div style="font-size:.9rem;margin-top:6px;">Clicca su <strong>Rileva Posizione GPS</strong> qui sopra per verificare la posizione. Il costo si calcola in base ai chilometri e oltre 4 km può esserci un supplemento.</div></div></div>
 <div class="form-group"><label>Note consegna/cucina (opzionale)</label><textarea id="customerNotes" rows="2" placeholder="Citofono, scala, piano, impasto ben cotto... Non scrivere qui allergie" oninput="persistCheckoutCustomerProfile()"></textarea></div>
 <div class="form-group"><label>Allergie o intolleranze (opzionale, solo cucina)</label><textarea id="customerAllergyNotes" rows="2" maxlength="500" placeholder="Es. allergia alle arachidi. La vede solo la pizzeria, non il fattorino"></textarea><div class="privacy-checkbox"><input type="checkbox" id="allergyConsent"><label for="allergyConsent">Se ho scritto allergie/intolleranze, acconsento espressamente a usarle solo per preparare questo ordine in sicurezza e a cancellarle entro 30 giorni dalla data dell'ordine</label></div></div>
 <div aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9999px;top:-9999px;"><input type="text" id="honeypot" name="website" autocomplete="off" tabindex="-1"></div>
@@ -1985,6 +1985,10 @@ function getDeliveryAddressParts(){
   return{street,number,road,city,complete:road.length>=3&&number.length>=1};
 }
 function getDeliveryAddressKey(){const a=getDeliveryAddressParts();return a.complete?normalizeAddressText(a.road)+'|'+normalizeAddressText(a.number)+'|'+normalizeAddressText(a.city):'';}
+function isManualDeliveryFallback(){
+  const parts=getDeliveryAddressParts();const key=getDeliveryAddressKey();
+  return parts.complete&&normalizeAddressText(parts.city)==='manfredonia'&&deliveryAddressGeo.key===key&&deliveryAddressGeo.status==='error';
+}
 function getResolvedDeliveryCoords(){
   if(window.customerGPSLat&&window.customerGPSLng)return{lat:parseFloat(window.customerGPSLat),lng:parseFloat(window.customerGPSLng),source:'gps'};
   const key=getDeliveryAddressKey();
@@ -2165,6 +2169,7 @@ cart.forEach(i=>{if(i.isPromo){tot+=i.totalPrice||0;}else{const qty=i.qty||1,pri
 let finalTotal=tot,isOutOfRange=false,isDeliveryBlocked=false;
 if(hasSelectedDeliveryType&&orderType==='delivery'&&appData.settings.deliveryEnabled!==false&&cart.length>0){
 const coords=getResolvedDeliveryCoords();
+const fallbackPanel=document.getElementById('addressFallbackPanel');if(fallbackPanel)fallbackPanel.style.display=(!coords&&isManualDeliveryFallback())?'block':'none';
 if(coords&&appData.settings.pizzeriaLat&&appData.settings.pizzeriaLng){
 const info=getDeliveryDistanceInfo(coords);
 if(info.pending)ensureDeliveryRoute(coords);
@@ -2191,7 +2196,7 @@ document.getElementById('deliveryFeeRow').style.display='flex';document.getEleme
 const parts=getDeliveryAddressParts();const key=getDeliveryAddressKey();
 let msg='📍 Inserisci via e civico per calcolare distanza e costo di consegna.';
 if(parts.complete&&deliveryAddressGeo.key===key&&deliveryAddressGeo.status==='loading')msg='📍 Calcolo distanza dall’indirizzo…';
-else if(parts.complete&&deliveryAddressGeo.key===key&&deliveryAddressGeo.status==='error')msg='📍 '+deliveryAddressGeo.message;
+else if(parts.complete&&deliveryAddressGeo.key===key&&deliveryAddressGeo.status==='error')msg=isManualDeliveryFallback()?'📍 Via non riconosciuta: clicca su Rileva Posizione GPS per verificare la posizione.':'📍 '+deliveryAddressGeo.message;
 else if(parts.complete)msg='📍 Calcolo distanza dall’indirizzo…';
 document.getElementById('distanceText').textContent=msg;document.getElementById('distanceText').style.color='#fbbf24';document.getElementById('checkoutBtn').disabled=true;
 scheduleDeliveryAddressGeocode();
@@ -2238,6 +2243,7 @@ document.getElementById('datePickerGroup').style.display=m==='scheduled'?'block'
 if(m==='scheduled')generateValidDates();
 }
 
+
 async function getGPSLocation(){
 const b=document.getElementById('gpsBtn');if(!navigator.geolocation){showToast('GPS non disponibile');return}
 b.innerHTML='<i class="fas fa-spinner fa-spin"></i>...';
@@ -2252,8 +2258,8 @@ fetchJsonWithTimeout(`https://nominatim.openstreetmap.org/reverse?format=json&la
   if(window.customerGPSLat!==latitude||window.customerGPSLng!==longitude)return;
   if((document.getElementById('customerStreet')?.value||'')!==streetAtStart||(document.getElementById('customerNumber')?.value||'')!==numberAtStart)return;
   const a=(d&&d.address)||{};
-  if(a.road||a.pedestrian)document.getElementById('customerStreet').value=a.road||a.pedestrian;
-  if(a.house_number)document.getElementById('customerNumber').value=a.house_number;
+  if(!document.getElementById('customerStreet').value&&(a.road||a.pedestrian))document.getElementById('customerStreet').value=a.road||a.pedestrian;
+  if(!document.getElementById('customerNumber').value&&a.house_number)document.getElementById('customerNumber').value=a.house_number;
   persistCheckoutCustomerProfile();
 }).catch(()=>{});
 }catch(e){showToast(t('gps_fail'))}
@@ -2711,13 +2717,13 @@ const street=document.getElementById('customerStreet')?.value.trim();
 const number=document.getElementById('customerNumber')?.value.trim();
 if(!street||!number){showToast(t('fill_address'));return;}
 deliveryCoords=getResolvedDeliveryCoords()||await ensureDeliveryAddressGeocoded(true);
-if(!deliveryCoords){showToast('⚠️ Indirizzo non riconosciuto: controlla via, civico e città oppure usa il GPS.');return;}
+if(!deliveryCoords){showToast('⚠️ Via non riconosciuta: clicca su Rileva Posizione GPS per verificare la posizione.');return;}
 if(!appData.settings.pizzeriaLat||!appData.settings.pizzeriaLng){showToast('⚠️ Calcolo consegna non disponibile: chiama la pizzeria.');return;}
 deliveryDistanceInfo=getDeliveryDistanceInfo(deliveryCoords);
 if(!deliveryDistanceInfo){showToast('⚠️ Calcolo consegna non disponibile: chiama la pizzeria.');return;}
 const displayedFeeCheck=computeDeliveryFee(deliveryDistanceInfo.distanceKm);
 if(displayedFeeCheck.outOfRange){updateCartTotals();showToast(t('out_of_range'));return;}
-if(deliveryDistanceInfo.pending){
+if(deliveryDistanceInfo&&deliveryDistanceInfo.pending){
   const checkoutBtn=document.getElementById('checkoutBtn');
   if(checkoutBtn){checkoutBtn.disabled=true;checkoutBtn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Verifica percorso…';}
   const routePromise=ensureDeliveryRoute(deliveryCoords);
