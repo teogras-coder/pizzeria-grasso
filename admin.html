@@ -666,7 +666,7 @@ oninput="renderMenu()">
 <div class="section" id="section-drivers">
 <div class="content-header"><h1><i class="fas fa-users"></i> Fattorini</h1></div>
 <div class="card">
-<p style="color:#8a7a5a; font-size:0.9rem; margin-bottom:15px;">Paolo, Matteo, Daniele e Andrea si creano via Raspberry con PIN personale: qui non si vedono PIN, hash o email tecniche. Attiva/Disattiva cambia solo il flag <strong style="color:var(--gold);">drivers/&lt;uid&gt;.active</strong> (disattivando azzera anche il token push); directory, revoca sessioni e reset PIN restano via Raspberry. Assegna, riassegna o rilascia una consegna dalla card dell'ordine.</p>
+<p style="color:#8a7a5a; font-size:0.9rem; margin-bottom:15px;">Paolo, Matteo, Daniele e Andrea si creano via Raspberry con PIN personale: qui non si vedono PIN, hash o email tecniche. Con «Cambia PIN» inserisci un nuovo PIN di 4 cifre: viene salvato protetto sul Raspberry e le vecchie sessioni del fattorino vengono chiuse. Attiva/Disattiva cambia solo il flag <strong style="color:var(--gold);">drivers/&lt;uid&gt;.active</strong> (disattivando azzera anche il token push); directory e disattivazione completa restano via Raspberry. Assegna, riassegna o rilascia una consegna dalla card dell'ordine.</p>
 <div id="driversList"></div>
 </div>
 <div class="card" style="border: 2px solid var(--gold);">
@@ -2644,12 +2644,16 @@ function renderDrivers() {
     if (!e.hasProfile) detail += ' · profilo drivers mancante';
     else if (!e.hasDirectory) detail += ' · directory mancante';
     else if (e.profileActive !== e.directoryActive) detail += ' · flag non allineati (drivers ' + (e.profileActive ? 'attivo' : 'disattivo') + ', directory ' + (e.directoryActive ? 'attiva' : 'disattiva') + ')';
+    const pinButton = e.hasProfile
+      ? `<button class="btn-secondary" onclick="changeDriverPin('${escapeAttr(e.uid)}')">🔑 Cambia PIN</button>`
+      : '';
     const toggle = e.hasProfile
       ? `<button class="btn-secondary" onclick="toggleDriverActiveFlag('${escapeAttr(e.uid)}', ${e.profileActive ? 'false' : 'true'})">${e.profileActive ? 'Disattiva (flag)' : 'Attiva (flag)'}</button>`
       : '<span style="color:#8a7a5a; font-size:0.8rem;">Profilo da creare via Raspberry</span>';
     return `<div class="driver-row" style="flex-wrap:wrap;">
 <div style="flex:2; min-width:160px;"><strong>${escapeAttr(e.name)}</strong><div style="color:#8a7a5a; font-size:0.78rem;">${escapeAttr(detail)}</div></div>
 ${status}
+${pinButton}
 ${toggle}
 </div>`;
   }).join('');
@@ -2664,6 +2668,40 @@ ${toggle}
   }
   l.innerHTML = html;
   renderDeliveryPoolSummary();
+}
+
+
+async function changeDriverPin(uid) {
+  if (!requireAdmin()) return;
+  const entry = getDriverEntries().find(e => e.uid === uid);
+  if (!entry || !entry.hasProfile) { showToast('⚠️ Profilo fattorino mancante: serve il Raspberry'); return; }
+  let pin = prompt('Nuovo PIN di 4 cifre per ' + entry.name + ':');
+  if (pin === null) return;
+  pin = pin.trim();
+  if (!/^\d{4}$/.test(pin) || new Set(pin).size < 3 || ['1234','4321','0000','1111'].includes(pin)) {
+    showToast('⚠️ PIN non valido: 4 cifre, non troppo facili'); return;
+  }
+  const again = prompt('Ripeti il nuovo PIN per ' + entry.name + ':');
+  if (again === null) return;
+  if (again.trim() !== pin) { showToast('⚠️ I PIN non coincidono'); return; }
+  if (!await showConfirm('Cambiare PIN?', 'Imposta il nuovo PIN per ' + entry.name + ' e chiude le sue vecchie sessioni. Dovrà rientrare e riattivare le notifiche.', false)) return;
+  try {
+    const user = firebase.auth().currentUser;
+    if (!user) throw new Error('Sessione amministratore scaduta');
+    const idToken = await user.getIdToken(true);
+    const response = await fetch('https://pizzeria.tailff3998.ts.net/admin-reset-driver-pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
+      body: JSON.stringify({ uid: uid, pin: pin })
+    });
+    pin = '';
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Cambio PIN non riuscito');
+    showToast('✅ PIN aggiornato per ' + entry.name);
+  } catch (e) {
+    pin = '';
+    showToast('❌ ' + e.message);
+  }
 }
 
 async function toggleDriverActiveFlag(uid, nextActive) {
