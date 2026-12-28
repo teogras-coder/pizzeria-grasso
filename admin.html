@@ -2899,7 +2899,7 @@ async function loadCustomers(){const el=document.getElementById('customersList')
 </aside></div></div></div>
 <script>
 let cassaItems=[];
-function apriOrdineCassa(){if(!requireAdmin())return;cassaItems=[];const now=new Date();document.getElementById('cassaData').value=toLocalISODate(now);initCassaOra(now);document.getElementById('cassaCostoConsegna').value=(parseFloat(appData.settings.deliveryBaseFee)||3).toFixed(2);popolaProdottiCassa();renderCassaItems();document.getElementById('cassaModal').classList.add('active');}
+function apriOrdineCassa(){if(!requireAdmin())return;cassaItems=[];['cassaNome','cassaTelefono','cassaIndirizzo','cassaNote','cassaAllergyNote'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});const now=new Date();document.getElementById('cassaData').value=toLocalISODate(now);initCassaOra(now);document.getElementById('cassaCostoConsegna').value=(parseFloat(appData.settings.deliveryBaseFee)||3).toFixed(2);popolaProdottiCassa();renderCassaItems();document.getElementById('cassaModal').classList.add('active');}
 function initCassaOra(now){const H=document.getElementById('cassaOraH'),M=document.getElementById('cassaOraM');if(!H.options.length){for(let i=0;i<24;i++)H.add(new Option(String(i).padStart(2,'0'),String(i).padStart(2,'0')));for(let i=0;i<60;i+=5)M.add(new Option(String(i).padStart(2,'0'),String(i).padStart(2,'0')));}H.value=String(now.getHours()).padStart(2,'0');M.value=String(Math.round(now.getMinutes()/5)*5%60).padStart(2,'0');syncCassaOra();}
 function syncCassaOra(){document.getElementById('cassaOra').value=document.getElementById('cassaOraH').value+':'+document.getElementById('cassaOraM').value;}
 function chiudiOrdineCassa(){document.getElementById('cassaModal').classList.remove('active');}
