@@ -514,6 +514,8 @@ html[data-mask="estate"] body::after{content:"☀️ 🌴 🌊 🍦 ☀️ 🌴 
 html[data-mask="halloween"] body::after{content:"🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️"}
 html[data-mask]:not([data-mask="normale"]) .phone-frame>*{position:relative;z-index:2}
 html[data-mask]:not([data-mask="normale"]) .phone-frame{background:transparent!important}
+@keyframes maskFall{from{transform:translateY(-60px) rotate(0deg)}to{transform:translateY(110vh) rotate(300deg)}}
+#maskDecor span{position:absolute;top:-60px;animation:maskFall linear infinite}
 </style>
 <script defer src="https://cloud.umami.is/script.js" data-website-id="02eeeb2d-f09e-45d8-9ca0-b720dee546c2"></script></head>
 <body>
@@ -1606,8 +1608,9 @@ const mask=THEME_MASKS.includes(name)?name:'normale';
 document.documentElement.dataset.mask=mask;
 try{localStorage.setItem('grasso_theme_mask',mask);}catch(e){}
 let decor=document.getElementById('maskDecor');
-if(!decor){decor=document.createElement('div');decor.id='maskDecor';decor.setAttribute('aria-hidden','true');decor.style.cssText='position:fixed;inset:0;z-index:5;pointer-events:none;font-size:34px;line-height:2.7;letter-spacing:18px;white-space:pre-wrap;word-break:break-all;opacity:.28;overflow:hidden;padding:16px;text-align:center';document.body.appendChild(decor);}
-decor.textContent=mask==='normale'?'':(MASK_DECOR[mask]||'').repeat(30);
+if(!decor){decor=document.createElement('div');decor.id='maskDecor';decor.setAttribute('aria-hidden','true');decor.style.cssText='position:fixed;inset:0;z-index:50;pointer-events:none;opacity:.55;overflow:hidden';document.body.appendChild(decor);}
+decor.innerHTML='';
+if(mask!=='normale'){const icons=(MASK_DECOR[mask]||'').trim().split(' ');for(let i=0;i<24;i++){const sp=document.createElement('span');sp.textContent=icons[i%icons.length];sp.style.left=(i*4.2)+'%';sp.style.fontSize=(22+(i%3)*8)+'px';sp.style.animationDuration=(7+(i%5)*1.6)+'s';sp.style.animationDelay=(-i*0.7)+'s';decor.appendChild(sp);}}
 decor.style.display=mask==='normale'?'none':'block';
 }
 function applyThemeMaskFromFirebase(){
