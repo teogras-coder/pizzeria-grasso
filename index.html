@@ -1599,10 +1599,15 @@ updateStatusBanner();
 
 const THEME_MASKS=['normale','capodanno','carnevale','pasqua','estate','halloween','natale'];
 let themeMaskListener=null;
+const MASK_DECOR={capodanno:'🎆 ✨ 🎇 ✨ ',natale:'🎄 🔴 ✨ 🟡 🎁 ✨ ',carnevale:'🎭 🎉 🎊 ✨ ',pasqua:'🥚 🌷 🐰 🌼 ',estate:'☀️ 🌴 🌊 🍦 ',halloween:'🎃 👻 🦇 🕷️ '};
 function applyThemeMask(name){
 const mask=THEME_MASKS.includes(name)?name:'normale';
 document.documentElement.dataset.mask=mask;
 try{localStorage.setItem('grasso_theme_mask',mask);}catch(e){}
+let decor=document.getElementById('maskDecor');
+if(!decor){decor=document.createElement('div');decor.id='maskDecor';decor.setAttribute('aria-hidden','true');decor.style.cssText='position:fixed;inset:0;z-index:9990;pointer-events:none;font-size:40px;line-height:2.7;letter-spacing:30px;white-space:pre-wrap;word-break:break-all;opacity:.28;overflow:hidden;padding:16px';document.body.appendChild(decor);}
+decor.textContent=mask==='normale'?'':(MASK_DECOR[mask]||'').repeat(30);
+decor.style.display=mask==='normale'?'none':'block';
 }
 function applyThemeMaskFromFirebase(){
 if(themeMaskListener)return;
