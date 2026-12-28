@@ -173,10 +173,6 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 .review-card .actions button { padding: 8px 15px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
 .btn-approve { background: rgba(74,222,128,0.2); color: #4ade80; }
 .btn-reject { background: rgba(248,113,113,0.2); color: #f87171; }
-.palette-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
-.palette-item { padding: 20px; border-radius: 12px; cursor: pointer; text-align: center; color: white; font-weight: 700; border: 3px solid transparent; }
-.palette-item.selected { border-color: var(--gold); box-shadow: 0 0 20px rgba(212,168,75,0.5); }
-.palette-item i { font-size: 1.5rem; display: block; margin-bottom: 8px; }
 .orders-empty { text-align: center; color: #8a7a5a; padding: 50px 20px; }
 .orders-empty i { font-size: 3rem; margin-bottom: 15px; }
 .orders-group-title { background: var(--gold-dark); color: var(--dark); padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 0.85rem; margin: 15px 0 8px; display: flex; align-items: center; gap: 8px; }
@@ -395,7 +391,7 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 <button type="button" class="mobile-sec-btn" onclick="showSection('drivers', this)" data-section="drivers"><i class="fas fa-users"></i> Fattorini</button>
 <button type="button" class="mobile-sec-btn" onclick="showSection('customers', this);loadCustomers()" data-section="customers"><i class="fas fa-address-book"></i> Clienti</button>
 <button type="button" class="mobile-sec-btn" onclick="showSection('security', this)" data-section="security"><i class="fas fa-lock"></i> Sicurezza</button>
-<button type="button" class="mobile-sec-btn" onclick="showSection('colors', this)" data-section="colors"><i class="fas fa-palette"></i> Colori</button>
+<button type="button" class="mobile-sec-btn" onclick="showSection('colors', this)" data-section="colors"><i class="fas fa-palette"></i> Maschere</button>
 <button type="button" class="mobile-sec-btn" onclick="showSection('dashboard', this)" data-section="dashboard"><i class="fas fa-chart-line"></i> Dashboard</button>
 </nav>
 <aside class="sidebar" id="sidebar">
@@ -435,7 +431,7 @@ textarea.form-input { resize: vertical; min-height: 80px; font-family: inherit; 
 <button type="button" class="nav-item" onclick="showSection('drivers', this)" data-section="drivers"><i class="fas fa-users"></i> Fattorini</button>
 <button type="button" class="nav-item" onclick="showSection('customers', this);loadCustomers()" data-section="customers"><i class="fas fa-address-book"></i> Clienti registrati</button>
 <button type="button" class="nav-item" onclick="showSection('security', this)" data-section="security"><i class="fas fa-lock"></i> Sicurezza</button>
-<button type="button" class="nav-item" onclick="showSection('colors', this)" data-section="colors"><i class="fas fa-palette"></i> Colori & Effetti</button>
+<button type="button" class="nav-item" onclick="showSection('colors', this)" data-section="colors"><i class="fas fa-palette"></i> Maschere</button>
 <button type="button" class="nav-item" onclick="showSection('dashboard', this)" data-section="dashboard"><i class="fas fa-chart-line"></i> Dashboard</button>
 </nav>
 <div class="sidebar-footer">
@@ -762,30 +758,19 @@ Dispositivi iscritti: <strong id="pushSubscribedCount" style="color:#4ade80;">0<
 </div>
 </div>
 <div class="section" id="section-colors">
-<div class="content-header"><h1><i class="fas fa-palette"></i> Colori & Effetti</h1></div>
-
+<div class="content-header"><h1><i class="fas fa-mask"></i> Maschere app clienti</h1></div>
 <div class="card" style="border:2px solid var(--gold);">
-<div class="card-title"><i class="fas fa-snowflake"></i> Maschere & Effetti Feste (App Clienti)</div>
-<p style="color:#8a7a5a;font-size:0.85rem;margin-bottom:15px;">Mostra particelle animate o elementi grafici festivi nella home dell'app clienti.</p>
-<select class="form-input" id="festiveEffectSelect" onchange="saveFestiveEffect()">
-<option value="none">❌ Nessun effetto</option>
-<option value="products">📸 I Miei Prodotti (Foto Menu)</option>
-<option value="snow">❄️ Neve (Inverno / Natale)</option>
-<option value="confetti">🎉 Coriandoli (Feste / Estate)</option>
-<option value="halloween">🎃 Halloween (Zucche e Fantasmi)</option>
-<option value="easter">🐰 Pasqua (Coniglietti e Uova)</option>
-<option value="christmas">🎄 Natale – Alberi e Regali</option>
-<option value="newyear">🎆 Capodanno – Fuochi d'artificio</option>
-<option value="valentine">❤️ San Valentino – Cuori</option>
-<option value="carnevale">🎭 Carnevale – Maschere</option>
-<option value="summer">☀️ Estate – Sole</option>
+<div class="card-title"><i class="fas fa-mask"></i> Maschera stagionale (manuale)</div>
+<p style="color:#8a7a5a;font-size:0.85rem;margin-bottom:15px;">Scegli tu la maschera dell'app clienti. Non cambia mai da sola in base alla data e non usa particelle che cadono.</p>
+<select class="form-input" id="themeMaskSelect" onchange="saveThemeMask()">
+<option value="normale">🍕 Normale</option>
+<option value="capodanno">🎆 Capodanno</option>
+<option value="carnevale">🎭 Carnevale</option>
+<option value="pasqua">🥚 Pasqua</option>
+<option value="estate">☀️ Estate</option>
+<option value="halloween">🎃 Halloween</option>
+<option value="natale">🎄 Natale</option>
 </select>
-</div>
-
-<div class="card">
-<div class="card-title"><i class="fas fa-paint-brush"></i> Palette Tematica App</div>
-<p style="color:#8a7a5a;margin-bottom:15px;">Seleziona una palette colori per l'app. I cambiamenti sono immediati!</p>
-<div class="palette-grid" id="paletteGrid"></div>
 </div>
 </div>
 </main>
@@ -907,7 +892,7 @@ function getOrderItemsSubtotal(items) {
 let ordersCache = {};
 let appData = {
 categories: {}, menu: {}, promotions: {},
-settings: { deliveryEnabled: true, pickupEnabled: true, minDeliveryOrder: 15, deliveryBaseFee: 3.00, deliveryExtraFee: 2.00, deliveryMaxRadius: 4, deliveryExtraRadius: 6, festiveEffect: "none", manualStatus: "auto" },
+settings: { deliveryEnabled: true, pickupEnabled: true, minDeliveryOrder: 15, deliveryBaseFee: 3.00, deliveryExtraFee: 2.00, deliveryMaxRadius: 4, deliveryExtraRadius: 6, themeMask: "normale", manualStatus: "auto" },
 branding: { name: "Antica Pizzeria Grasso", subtitle: "Tradizione", city: "Manfredonia" },
 images: { hero: "", categories: {} }
 };
@@ -1400,9 +1385,8 @@ async function initApp() {
   if (!clockIntervalStarted) { clockIntervalStarted = true; setInterval(updateClock, 1000); }
   await loadAllData();
   setupOptimizedListeners();
-  renderPalettes();
+  loadThemeMask();
   renderDrivers();
-  applyCurrentPalette();
   avviaControlloPreOrdini();
   initSystemNotifications().then(() => setTimeout(updateNotifStatus, 800));
   const info = document.getElementById('adminAccountInfo');
@@ -1702,7 +1686,7 @@ document.getElementById('sidebar')?.classList.remove('mobile-active');
 document.getElementById('sidebarOverlay')?.classList.remove('active');
 if (name === 'promotions') populatePromoProductSelect();
 if (name === 'security') updateNotifStatus();
-if (name === 'colors') loadFestiveEffect();
+if (name === 'colors') loadThemeMask();
 }
 
 function isOrdineCassa(o) {
@@ -2158,7 +2142,7 @@ registerAdminListener(db.ref('driverDirectory'), s => { driverDirectory = s.val(
 registerAdminListener(db.ref('allergieOrdini'), s => { allergyNotesCache = s.val() || {}; if (Object.keys(ordersCache).length) renderOrders(ordersCache); }, e => console.warn('allergieOrdini non leggibile:', e));
 registerAdminListener(db.ref('deliveryPool'), s => { deliveryPoolCache = s.val() || {}; renderDeliveryPoolSummary(); if (Object.keys(ordersCache).length) renderOrders(ordersCache); }, e => console.warn('deliveryPool non leggibile:', e));
 registerAdminListener(db.ref('deliveryClaims'), s => { deliveryClaimsCache = s.val() || {}; renderDeliveryPoolSummary(); if (Object.keys(ordersCache).length) renderOrders(ordersCache); }, e => console.warn('deliveryClaims non leggibile:', e));
-registerAdminListener(db.ref('settings'), s => { if (s.exists()) { mergeSettings(s.val()); settingsLoaded = true; loadSettings(); applyCurrentPalette(); updateGlobalHeaderStatus(); controllaPreOrdiniDaTrasformare(); } });
+registerAdminListener(db.ref('settings'), s => { if (s.exists()) { mergeSettings(s.val()); settingsLoaded = true; loadSettings(); updateGlobalHeaderStatus(); controllaPreOrdiniDaTrasformare(); } });
 setupPushListeners();
 }
 
@@ -2392,7 +2376,7 @@ const mst = document.getElementById('manualStatusToggle'), msl = document.getEle
 if (appData.settings.manualStatus==='open') { mst.classList.add('on'); msl.textContent='APERTO'; } else if (appData.settings.manualStatus==='closed') { mst.classList.add('closed'); msl.textContent='CHIUSO'; } else msl.textContent='Auto';
 const od = appData.settings.openDays ? appData.settings.openDays.split(',') : []; document.querySelectorAll('.day-btn').forEach(el => el.classList.toggle('active', od.includes(el.dataset.day)));
 document.getElementById('currentAppVersion').textContent = appData.settings.appVersion||0;
-loadFestiveEffect();
+loadThemeMask();
 updateGlobalHeaderStatus();
 }
 function updateDeliveryInfo() {
@@ -2400,13 +2384,16 @@ const b = parseFloat(document.getElementById('deliveryBaseFee').value)||3, m = p
 document.getElementById('infoMaxRadius').textContent = m; document.getElementById('infoBaseFee').textContent = '€'+b.toFixed(2); document.getElementById('infoMaxRadius2').textContent = m; document.getElementById('infoBaseFee2').textContent = '€'+b.toFixed(2); document.getElementById('infoExtraRadius').textContent = e; document.getElementById('infoExtraFee').textContent = '€'+f.toFixed(2); document.getElementById('infoTotal').textContent = '€'+(b+f).toFixed(2); document.getElementById('infoExtraRadius2').textContent = e;
 }
 
-function loadFestiveEffect() {
-  const sel = document.getElementById('festiveEffectSelect');
-  if (sel) sel.value = appData.settings.festiveEffect || 'none';
+const THEME_MASKS=['normale','capodanno','carnevale','pasqua','estate','halloween','natale'];
+function loadThemeMask() {
+  const sel = document.getElementById('themeMaskSelect');
+  const val = THEME_MASKS.includes(appData.settings.themeMask) ? appData.settings.themeMask : 'normale';
+  if (sel) sel.value = val;
 }
-function saveFestiveEffect() {
-  const val = document.getElementById('festiveEffectSelect').value;
-  db.ref('settings/festiveEffect').set(val).then(()=>{ appData.settings.festiveEffect = val; showToast('✅ Effetto: ' + val); notifyClients(); }).catch(e=>showToast('❌ '+e.message));
+function saveThemeMask() {
+  const val = document.getElementById('themeMaskSelect').value;
+  if (!THEME_MASKS.includes(val)) { showToast('❌ Maschera non valida'); loadThemeMask(); return; }
+  db.ref('settings/themeMask').set(val).then(()=>{ appData.settings.themeMask = val; showToast('✅ Maschera: ' + val); notifyClients(); }).catch(e=>showToast('❌ '+e.message));
 }
 
 async function getPizzeriaGPS() {
@@ -2884,34 +2871,6 @@ async function releaseDriverFromOrder(id) {
   } catch (e) { showToast('❌ Rilascio non riuscito: ' + e.message); }
 }
 
-const palettes = { 
-autunno:{icon:'fa-leaf',colors:{gold:'#d4a84b',goldLight:'#f0d78c',goldDark:'#b8860b',dark:'#1a1209',brown:'#2d1f12',brownLight:'#4a3728',card:'#2a1e13',cardLight:'#3d2b1a',cream:'#f5e6c8'}},
-inverno:{icon:'fa-snowflake',colors:{gold:'#a8c3d4',goldLight:'#c8d8e4',goldDark:'#7a99b0',dark:'#1a2530',brown:'#253545',brownLight:'#354555',card:'#203040',cardLight:'#304050',cream:'#e8f0f5'}},
-primavera:{icon:'fa-seedling',colors:{gold:'#8cd4a8',goldLight:'#b0e8c8',goldDark:'#60b080',dark:'#1a2d1f',brown:'#254030',brownLight:'#355040',card:'#1e3828',cardLight:'#2e4838',cream:'#e8f5ec'}},
-estate:{icon:'fa-sun',colors:{gold:'#e8a84b',goldLight:'#f0c878',goldDark:'#c08030',dark:'#2d1f10',brown:'#3d2510',brownLight:'#4d3520',card:'#352010',cardLight:'#453020',cream:'#f5e8d0'}},
-natale:{icon:'fa-tree',colors:{gold:'#c41e3a',goldLight:'#e84860',goldDark:'#901020',dark:'#0f2018',brown:'#1f3028',brownLight:'#2f4038',card:'#152820',cardLight:'#253830',cream:'#f5e8e8'}},
-san_valentino:{icon:'fa-heart',colors:{gold:'#ff4d6d',goldLight:'#ff8098',goldDark:'#d02040',dark:'#1a0a0f',brown:'#2a1520',brownLight:'#3a2530',card:'#201018',cardLight:'#302028',cream:'#f5e8ec'}},
-notte:{icon:'fa-moon',colors:{gold:'#7209b7',goldLight:'#a040d0',goldDark:'#5005a0',dark:'#050510',brown:'#101025',brownLight:'#202035',card:'#0a0a1a',cardLight:'#1a1a2a',cream:'#e8e0f5'}},
-panna:{icon:'fa-gem',colors:{gold:'#2c1e14',goldLight:'#4a3728',goldDark:'#1a0f08',dark:'#ffffff',brown:'#fefefe',brownLight:'#fff8f0',card:'#ffffff',cardLight:'#fffaf5',cream:'#2c1e14'}},
-crema:{icon:'fa-ice-cream',colors:{gold:'#f0d9a8',goldLight:'#fff0c8',goldDark:'#d0b888',dark:'#2a2118',brown:'#3d3226',brownLight:'#4d4236',card:'#352e26',cardLight:'#453e36',cream:'#fff8e8'}},
-cioccolato:{icon:'fa-cookie',colors:{gold:'#c48a5a',goldLight:'#e8b88a',goldDark:'#8b5a2b',dark:'#1a1209',brown:'#2d1f12',brownLight:'#4a3728',card:'#251a10',cardLight:'#352a1a',cream:'#f5e6c8'}},
-pistacchio:{icon:'fa-leaf',colors:{gold:'#a8c686',goldLight:'#c8e8a8',goldDark:'#7aa85a',dark:'#1e2618',brown:'#2d3a22',brownLight:'#3d4a32',card:'#26301e',cardLight:'#36402e',cream:'#eef5e8'}},
-vaniglia:{icon:'fa-cookie-bite',colors:{gold:'#f5e6a8',goldLight:'#fff8c8',goldDark:'#d4c48a',dark:'#2a2618',brown:'#3d392a',brownLight:'#4d493a',card:'#353122',cardLight:'#454132',cream:'#fffff0'}},
-nocciola:{icon:'fa-seedling',colors:{gold:'#c49a6c',goldLight:'#e8c49a',goldDark:'#a07a4a',dark:'#231a12',brown:'#352a1e',brownLight:'#453a2e',card:'#2a2118',cardLight:'#3a3128',cream:'#f5ece0'}}
-};
-function renderPalettes() { 
-  const grid = document.getElementById('paletteGrid');
-  if (!grid) return;
-  grid.innerHTML = Object.entries(palettes).map(([n,p]) => `<div class="palette-item" onclick="changePalette('${escapeAttr(n)}')" style="background:linear-gradient(135deg, ${p.colors.gold} 0%, ${p.colors.dark} 100%);" data-palette="${escapeAttr(n)}"><i class="fas ${p.icon}"></i>${escapeAttr(n.replace('_',' '))}</div>`).join(''); 
-  db.ref('settings/colorPalette').once('value').then(s => {
-    const val = s.val()||'autunno';
-    const el = document.querySelector(`[data-palette="${val}"]`);
-    if (el) el.classList.add('selected');
-  });
-}
-async function changePalette(n) { if(!palettes[n]) return; try { await db.ref('settings/colorPalette').set(n); document.querySelectorAll('.palette-item').forEach(p=>p.classList.remove('selected')); document.querySelector(`[data-palette="${n}"]`)?.classList.add('selected'); applyPalette(n); showToast('✅ Palette aggiornata!'); notifyClients(); } catch(e) { showToast('❌ Errore'); } }
-function applyCurrentPalette() { applyPalette(appData.settings.colorPalette||'autunno'); document.querySelectorAll('.palette-item').forEach(p=>p.classList.remove('selected')); document.querySelector(`[data-palette="${appData.settings.colorPalette||'autunno'}"]`)?.classList.add('selected'); }
-function applyPalette(n) { const c=palettes[n]?.colors; if(!c) return; const r=document.documentElement; r.style.setProperty('--gold',c.gold); r.style.setProperty('--gold-light',c.goldLight); r.style.setProperty('--gold-dark',c.goldDark); r.style.setProperty('--dark',c.dark); r.style.setProperty('--brown',c.brown); r.style.setProperty('--brown-light',c.brownLight); r.style.setProperty('--card',c.card); r.style.setProperty('--card-light',c.cardLight); r.style.setProperty('--cream',c.cream); }
 function showToast(m) { const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2500); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { if (!document.body || document.body.innerHTML.trim() === '') window.location.reload(); }, 500); });
 </script>

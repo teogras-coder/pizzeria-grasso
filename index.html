@@ -29,6 +29,7 @@
 <link href="assets/fontawesome/all.min.css" rel="stylesheet">
 <link href="assets/fonts/fonts.css" rel="stylesheet">
 </noscript>
+<script>(function(){try{var m=localStorage.getItem('grasso_theme_mask');if(['normale','capodanno','carnevale','pasqua','estate','halloween','natale'].indexOf(m)>-1)document.documentElement.dataset.mask=m;else document.documentElement.dataset.mask='normale';}catch(e){document.documentElement.dataset.mask='normale';}})();</script>
 <style>
 :root{--gold:#d4a84b;--gold-light:#f0d78c;--gold-dark:#b8860b;--dark:#1a1209;--card:#2a1e13;--card-light:#3d2b1a;--cream:#f5e6c8;--shadow:#0a0704;}
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -489,8 +490,20 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 #bannerRifiuto .banner-title{font-size:1.5rem;font-weight:800;margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:10px}
 #bannerRifiuto .banner-motivo{font-size:1rem;margin-bottom:15px;opacity:.95}
 #bannerRifiuto .banner-btn{background:white;color:#dc2626;border:none;padding:12px 30px;border-radius:10px;font-weight:700;cursor:pointer;font-size:.95rem;box-shadow:0 4px 15px rgba(0,0,0,.3)}
-.festive-particle{position:fixed;top:-20px;pointer-events:none;z-index:9998;animation:fall linear forwards}
-@keyframes fall{to{transform:translateY(110vh) rotate(360deg)}}
+/* Maschere stagionali manuali: solo CSS statico leggero, nessuna particella */
+html[data-mask="capodanno"]{--gold:#e7c15c;--gold-light:#ffe9a8;--gold-dark:#b8860b;--dark:#070d24;--card:#101a3d;--card-light:#1b2a5c;--cream:#fff6d8}
+html[data-mask="carnevale"]{--gold:#ffcf5c;--gold-light:#ffe7a3;--gold-dark:#d97706;--dark:#1d0b2e;--card:#2d1247;--card-light:#421b66;--cream:#fff1f7}
+html[data-mask="pasqua"]{--gold:#f2c879;--gold-light:#ffe6b8;--gold-dark:#c98a3d;--dark:#17251c;--card:#213528;--card-light:#2f4a38;--cream:#fff8e8}
+html[data-mask="estate"]{--gold:#ffc65c;--gold-light:#ffe3a3;--gold-dark:#d97706;--dark:#082f3a;--card:#0d4250;--card-light:#15586a;--cream:#fff8e1}
+html[data-mask="halloween"]{--gold:#ff9f43;--gold-light:#ffc078;--gold-dark:#c2410c;--dark:#160b24;--card:#241238;--card-light:#351b52;--cream:#fff1e6}
+html[data-mask="natale"]{--gold:#e7c15c;--gold-light:#ffe9a8;--gold-dark:#b91c1c;--dark:#0b2418;--card:#123524;--card-light:#1b4a32;--cream:#fff8e8}
+html[data-mask]:not([data-mask="normale"]) body{background-color:var(--dark)!important;background-image:radial-gradient(circle at 12% 8%,color-mix(in srgb,var(--gold) 22%,transparent) 0 2px,transparent 3px),radial-gradient(circle at 88% 18%,color-mix(in srgb,var(--gold-light) 18%,transparent) 0 2px,transparent 3px),radial-gradient(circle at 22% 72%,color-mix(in srgb,var(--gold) 14%,transparent) 0 2px,transparent 3px),linear-gradient(180deg,var(--dark),color-mix(in srgb,var(--card) 72%,var(--dark)))!important;background-size:180px 240px,220px 280px,260px 320px,100% 100%}
+html[data-mask]:not([data-mask="normale"]) .phone-frame{background-color:transparent!important;background-image:radial-gradient(circle at 8% 6%,color-mix(in srgb,var(--gold) 20%,transparent) 0 2px,transparent 3px),radial-gradient(circle at 94% 28%,color-mix(in srgb,var(--gold-light) 16%,transparent) 0 2px,transparent 3px),radial-gradient(circle at 16% 88%,color-mix(in srgb,var(--gold) 13%,transparent) 0 2px,transparent 3px);background-size:170px 230px,210px 270px,250px 310px}
+html[data-mask]:not([data-mask="normale"]) .category-card,html[data-mask]:not([data-mask="normale"]) .product-card,html[data-mask]:not([data-mask="normale"]) .product-card-3d,html[data-mask]:not([data-mask="normale"]) .promo-home-card,html[data-mask]:not([data-mask="normale"]) .review-card-home,html[data-mask]:not([data-mask="normale"]) .quick-card{border:1px solid color-mix(in srgb,var(--gold) 55%,transparent)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--dark) 65%,transparent),0 8px 24px rgba(0,0,0,.28)}
+html[data-mask="carnevale"] body{background-image:radial-gradient(circle at 12% 8%,rgba(255,92,168,.28) 0 3px,transparent 4px),radial-gradient(circle at 88% 18%,rgba(92,225,255,.24) 0 3px,transparent 4px),radial-gradient(circle at 22% 72%,rgba(255,207,92,.24) 0 3px,transparent 4px),linear-gradient(180deg,var(--dark),var(--card))!important}
+html[data-mask="pasqua"] body{background-image:radial-gradient(ellipse at 12% 8%,rgba(255,183,213,.25) 0 7px,transparent 8px),radial-gradient(ellipse at 88% 20%,rgba(168,230,207,.22) 0 7px,transparent 8px),radial-gradient(ellipse at 20% 78%,rgba(255,230,168,.2) 0 7px,transparent 8px),linear-gradient(180deg,var(--dark),var(--card))!important}
+html[data-mask="estate"] body{background-image:radial-gradient(circle at 88% 6%,rgba(255,214,102,.34) 0 18px,transparent 34px),radial-gradient(ellipse at 12% 88%,rgba(64,224,208,.2) 0 16px,transparent 30px),linear-gradient(180deg,var(--dark),var(--card))!important}
+html[data-mask="natale"] body{background-image:radial-gradient(circle at 12% 8%,rgba(255,255,255,.26) 0 2px,transparent 3px),radial-gradient(circle at 88% 18%,rgba(231,193,92,.24) 0 2px,transparent 3px),radial-gradient(circle at 22% 72%,rgba(185,28,28,.22) 0 3px,transparent 4px),linear-gradient(180deg,var(--dark),var(--card))!important}
 </style>
 <script defer src="https://cloud.umami.is/script.js" data-website-id="02eeeb2d-f09e-45d8-9ca0-b720dee546c2"></script></head>
 <body>
@@ -501,26 +514,6 @@ body.has-sticky-cart #cookieBanner{bottom:72px;}
 <script>
 (function(){
   var DEFAULT_LOGO="https://pizzeriagrasso.vercel.app/img/logo-trasparente.png?v=3";
-  var PRE_PALETTES={
-    autunno:{gold:'#d4a84b',goldLight:'#f0d78c',goldDark:'#b8860b',dark:'#1a1209',card:'#2a1e13',cardLight:'#3d2b1a',cream:'#f5e6c8'},
-    inverno:{gold:'#a8c3d4',goldLight:'#c8d8e4',goldDark:'#7a99b0',dark:'#1a2530',card:'#203040',cardLight:'#304050',cream:'#e8f0f5'},
-    primavera:{gold:'#8cd4a8',goldLight:'#b0e8c8',goldDark:'#60b080',dark:'#1a2d1f',card:'#1e3828',cardLight:'#2e4838',cream:'#e8f5ec'},
-    estate:{gold:'#e8a84b',goldLight:'#f0c878',goldDark:'#c08030',dark:'#2d1f10',card:'#352010',cardLight:'#453020',cream:'#f5e8d0'},
-    natale:{gold:'#c41e3a',goldLight:'#e84860',goldDark:'#901020',dark:'#0f2018',card:'#152820',cardLight:'#253830',cream:'#f5e8e8'},
-    san_valentino:{gold:'#ff4d6d',goldLight:'#ff8098',goldDark:'#d02040',dark:'#1a0a0f',card:'#201018',cardLight:'#302028',cream:'#f5e8ec'},
-    notte:{gold:'#7209b7',goldLight:'#a040d0',goldDark:'#5005a0',dark:'#050510',card:'#0a0a1a',cardLight:'#1a1a2a',cream:'#e8e0f5'},
-    panna:{gold:'#2c1e14',goldLight:'#4a3728',goldDark:'#1a0f08',dark:'#ffffff',card:'#ffffff',cardLight:'#fdf6ec',cream:'#2c1e14'},
-    crema:{gold:'#f0d9a8',goldLight:'#fff0c8',goldDark:'#d0b888',dark:'#2a2118',card:'#352e26',cardLight:'#453e36',cream:'#fff8e8'},
-    cioccolato:{gold:'#c48a5a',goldLight:'#e8b88a',goldDark:'#8b5a2b',dark:'#1a1209',card:'#251a10',cardLight:'#352a1a',cream:'#f5e6c8'},
-    pistacchio:{gold:'#a8c686',goldLight:'#c8e8a8',goldDark:'#7aa85a',dark:'#1e2618',card:'#26301e',cardLight:'#36402e',cream:'#eef5e8'},
-    vaniglia:{gold:'#f5e6a8',goldLight:'#fff8c8',goldDark:'#d4c48a',dark:'#2a2618',card:'#353122',cardLight:'#454132',cream:'#fffff0'},
-    nocciola:{gold:'#c49a6c',goldLight:'#e8c49a',goldDark:'#a07a4a',dark:'#231a12',card:'#352a1e',cardLight:'#453a2e',cream:'#f5ece0'}
-  };
-  try{
-    var pn=localStorage.getItem('grasso_current_palette');
-    var pc=pn&&PRE_PALETTES[pn];
-    if(pc){var r=document.documentElement;Object.keys(pc).forEach(function(k){r.style.setProperty('--'+k,pc[k]);});}
-  }catch(_){}
   window.__apgSetEntryLogo=function(url){
     var img=document.getElementById('entryFadeLogoImg');
     if(!img)return;
@@ -938,7 +931,6 @@ let orderStatusListeners={},ordersData={};
 let appData={categories:{},menu:{},promotions:{},settings:{},branding:{},images:{}};
 let selectedDateOffset=0;
 const ORDER_POLL_MS=15000;
-let festiveParticlesInterval=null;
 let isUserScrolling=false;
 let scrollIdleTimer=null;
 let pendingDomRefresh=false;
@@ -1596,102 +1588,17 @@ document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{const k=el.get
 updateStatusBanner();
 }
 
-const palettes={
-autunno:{icon:'fa-leaf',colors:{gold:'#d4a84b',goldLight:'#f0d78c',goldDark:'#b8860b',dark:'#1a1209',card:'#2a1e13',cardLight:'#3d2b1a',cream:'#f5e6c8'}},
-inverno:{icon:'fa-snowflake',colors:{gold:'#a8c3d4',goldLight:'#c8d8e4',goldDark:'#7a99b0',dark:'#1a2530',card:'#203040',cardLight:'#304050',cream:'#e8f0f5'}},
-primavera:{icon:'fa-seedling',colors:{gold:'#8cd4a8',goldLight:'#b0e8c8',goldDark:'#60b080',dark:'#1a2d1f',card:'#1e3828',cardLight:'#2e4838',cream:'#e8f5ec'}},
-estate:{icon:'fa-sun',colors:{gold:'#e8a84b',goldLight:'#f0c878',goldDark:'#c08030',dark:'#2d1f10',card:'#352010',cardLight:'#453020',cream:'#f5e8d0'}},
-natale:{icon:'fa-tree',colors:{gold:'#c41e3a',goldLight:'#e84860',goldDark:'#901020',dark:'#0f2018',card:'#152820',cardLight:'#253830',cream:'#f5e8e8'}},
-san_valentino:{icon:'fa-heart',colors:{gold:'#ff4d6d',goldLight:'#ff8098',goldDark:'#d02040',dark:'#1a0a0f',card:'#201018',cardLight:'#302028',cream:'#f5e8ec'}},
-notte:{icon:'fa-moon',colors:{gold:'#7209b7',goldLight:'#a040d0',goldDark:'#5005a0',dark:'#050510',card:'#0a0a1a',cardLight:'#1a1a2a',cream:'#e8e0f5'}},
-panna:{icon:'fa-gem',colors:{gold:'#2c1e14',goldLight:'#4a3728',goldDark:'#1a0f08',dark:'#ffffff',card:'#ffffff',cardLight:'#fdf6ec',cream:'#2c1e14'}},
-crema:{icon:'fa-ice-cream',colors:{gold:'#f0d9a8',goldLight:'#fff0c8',goldDark:'#d0b888',dark:'#2a2118',card:'#352e26',cardLight:'#453e36',cream:'#fff8e8'}},
-cioccolato:{icon:'fa-cookie',colors:{gold:'#c48a5a',goldLight:'#e8b88a',goldDark:'#8b5a2b',dark:'#1a1209',card:'#251a10',cardLight:'#352a1a',cream:'#f5e6c8'}},
-pistacchio:{icon:'fa-leaf',colors:{gold:'#a8c686',goldLight:'#c8e8a8',goldDark:'#7aa85a',dark:'#1e2618',card:'#26301e',cardLight:'#36402e',cream:'#eef5e8'}},
-vaniglia:{icon:'fa-cookie-bite',colors:{gold:'#f5e6a8',goldLight:'#fff8c8',goldDark:'#d4c48a',dark:'#2a2618',card:'#353122',cardLight:'#454132',cream:'#fffff0'}},
-nocciola:{icon:'fa-seedling',colors:{gold:'#c49a6c',goldLight:'#e8c49a',goldDark:'#a07a4a',dark:'#231a12',card:'#352a1e',cardLight:'#453a2e',cream:'#f5ece0'}}
-};
-
-let paletteListener=null;
-function applyPalette(name){
-const p=palettes[name]||palettes.autunno;const colors=p.colors||p;const r=document.documentElement;
-Object.keys(colors).forEach(k=>r.style.setProperty('--'+k,colors[k]));
+const THEME_MASKS=['normale','capodanno','carnevale','pasqua','estate','halloween','natale'];
+let themeMaskListener=null;
+function applyThemeMask(name){
+const mask=THEME_MASKS.includes(name)?name:'normale';
+document.documentElement.dataset.mask=mask;
+try{localStorage.setItem('grasso_theme_mask',mask);}catch(e){}
 }
-function applyPaletteFromFirebase(){
-if(paletteListener)return;
-const savedPalette=localStorage.getItem('grasso_current_palette');if(savedPalette)applyPalette(savedPalette);
-paletteListener=db.ref('settings/colorPalette').on('value',s=>{
-const paletteName=s.val()||'autunno';localStorage.setItem('grasso_current_palette',paletteName);applyPalette(paletteName);
-});
-}
-
-let festiveEffectListener=null;
-function startFestiveEffectListener(){
-if(festiveEffectListener)return;
-festiveEffectListener=db.ref('settings/festiveEffect').on('value',snap=>{applyFestiveEffect(snap.val());});
-}
-
-function applyFestiveEffect(type){
-if(festiveParticlesInterval){clearInterval(festiveParticlesInterval);festiveParticlesInterval=null;}
-document.querySelectorAll('.festive-particle').forEach(el=>el.remove());
-if(!type||type==='none')return;
-
-if(type==='products'){
-  const productImages=[];
-  Object.values(appData.menu||{}).forEach(items=>{
-    if(Array.isArray(items)){
-      items.forEach(p=>{
-        if(p&&p.img&&p.img.trim()!==''&&p.disabled!==true){
-          productImages.push(p.img.trim());
-        }
-      });
-    }
-  });
-  if(productImages.length===0){
-    applyFestiveEffect('pizza');
-    return;
-  }
-  festiveParticlesInterval=setInterval(()=>{
-    if(isUserScrolling)return;
-    const imgUrl=productImages[Math.floor(Math.random()*productImages.length)];
-    const particle=document.createElement('img');
-    particle.className='festive-particle';
-    particle.src=imgUrl;
-    particle.alt='';
-    const size=Math.round(28+Math.random()*14);
-    particle.style.width=size+'px';
-    particle.style.height=size+'px';
-    particle.style.objectFit='cover';
-    particle.style.borderRadius='50%';
-    particle.style.border='1.5px solid var(--gold)';
-    particle.style.boxShadow='0 4px 10px rgba(0,0,0,0.45)';
-    particle.style.left=Math.random()*94+'vw';
-    particle.style.animationDuration=(4.5+Math.random()*3.5)+'s';
-    particle.style.opacity=(0.75+Math.random()*0.25).toFixed(2);
-    particle.onerror=()=>particle.remove();
-    document.body.appendChild(particle);
-    setTimeout(()=>particle.remove(),8500);
-  },650);
-  return;
-}
-
-const effects={
-pizza:{symbols:['🍕','🍅','🧀','🫒','🌿','🍄'],speed:500},
-snow:{symbols:['❄️','❅','❆'],speed:400},confetti:{symbols:['🎉','✨','🎊'],speed:600},
-halloween:{symbols:['🎃','👻','🦇','🕷️'],speed:700},easter:{symbols:['🐰','🥚','🐣','🌷'],speed:700},
-christmas:{symbols:['🎄','🎁','⭐','❄️'],speed:600},newyear:{symbols:['🎆','✨','🥂','🎇'],speed:500},
-valentine:{symbols:['❤️','💖','🌹','💕'],speed:600},carnevale:{symbols:['🎭','🎊','🎉','✨'],speed:500},
-summer:{symbols:['☀️','🌻','🌴','🍦'],speed:800}
-};
-const effect=effects[type]||effects.confetti;const symbols=effect.symbols;
-festiveParticlesInterval=setInterval(()=>{
-if(isUserScrolling)return;
-const particle=document.createElement('div');particle.className='festive-particle';
-particle.textContent=symbols[Math.floor(Math.random()*symbols.length)];
-particle.style.left=Math.random()*100+'vw';particle.style.fontSize=(12+Math.random()*15)+'px';
-particle.style.animationDuration=(4+Math.random()*4)+'s';particle.style.opacity=0.6+Math.random()*0.4;
-document.body.appendChild(particle);setTimeout(()=>particle.remove(),9000);
-},effect.speed);
+function applyThemeMaskFromFirebase(){
+if(themeMaskListener)return;
+try{applyThemeMask(localStorage.getItem('grasso_theme_mask')||'normale');}catch(e){applyThemeMask('normale');}
+themeMaskListener=db.ref('settings/themeMask').on('value',s=>{applyThemeMask(s.val()||'normale');});
 }
 
 function showConfirm(m){return new Promise(r=>{const o=document.getElementById('confirmModal');document.getElementById('confirmModalText').textContent=m;o.classList.add('active');const y=document.getElementById('confirmBtnYes'),n=document.getElementById('confirmBtnNo'),c=()=>{o.classList.remove('active');y.onclick=null;n.onclick=null};y.onclick=()=>{c();r(true)};n.onclick=()=>{c();r(false)}})}
@@ -1711,8 +1618,7 @@ if(brandingSnap.exists()){appData.branding=brandingSnap.val();localStorage.setIt
 localStorage.setItem('cacheTimestamp',String(Date.now()));
 preloadAppImages();
 if(isUserScrolling){pendingDomRefresh=true;}else{showCategories();}
-applyBranding();applyImages(true);renderPromotionsBanner();updateStatusBanner();updateFooter();applyPaletteFromFirebase();updateCartTotals();
-if(appData.settings?.festiveEffect==='products')applyFestiveEffect('products');
+applyBranding();applyImages(true);renderPromotionsBanner();updateStatusBanner();updateFooter();applyThemeMaskFromFirebase();updateCartTotals();
 if(currentSearchCat)renderProductList(currentSearchCat,document.getElementById('productSearch')?.value||'');
 }catch(e){console.error('❌ Errore:',e);if(!loadFromCache()){applyBranding();applyImages();}}
 }
@@ -1767,8 +1673,8 @@ setTimeout(()=>{richiediPermessoNotifiche();},2400);
 }
 
 function startFirebaseListeners(){
-applyPrivacyChoices();startStatusListener();startServicesListener();loadReviewsHome();startOrderStatusTracking();controllaRifiutiCliente();applyPaletteFromFirebase();startPromoNotifyListener();
-setTimeout(()=>{loadReviewsPublic();startFestiveEffectListener();},1800);
+applyPrivacyChoices();startStatusListener();startServicesListener();loadReviewsHome();startOrderStatusTracking();controllaRifiutiCliente();applyThemeMaskFromFirebase();startPromoNotifyListener();
+setTimeout(()=>{loadReviewsPublic();},1800);
 }
 
 function checkIfOpen(){

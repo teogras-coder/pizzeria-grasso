@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grasso-app-v29'; // App Check: forza aggiornamento pagine in cache
+const CACHE_NAME = 'grasso-app-v30'; // App Check: forza aggiornamento pagine in cache
 const IMG_CACHE_NAME = 'grasso-images-v2';
 
 const STATIC_ASSETS = [
