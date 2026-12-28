@@ -513,6 +513,7 @@ html[data-mask="pasqua"] body::after{content:"🥚 🌷 🐰 🌼 🥚 🌷 🐰
 html[data-mask="estate"] body::after{content:"☀️ 🌴 🌊 🍦 ☀️ 🌴 🌊 🍦 ☀️ 🌴 🌊 🍦 ☀️ 🌴 🌊 🍦 ☀️ 🌴 🌊 🍦 ☀️ 🌴 🌊 🍦"}
 html[data-mask="halloween"] body::after{content:"🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️ 🎃 👻 🦇 🕷️"}
 html[data-mask]:not([data-mask="normale"]) .phone-frame>*{position:relative;z-index:2}
+html[data-mask]:not([data-mask="normale"]) .phone-frame{background:transparent!important}
 </style>
 <script defer src="https://cloud.umami.is/script.js" data-website-id="02eeeb2d-f09e-45d8-9ca0-b720dee546c2"></script></head>
 <body>
@@ -1605,7 +1606,7 @@ const mask=THEME_MASKS.includes(name)?name:'normale';
 document.documentElement.dataset.mask=mask;
 try{localStorage.setItem('grasso_theme_mask',mask);}catch(e){}
 let decor=document.getElementById('maskDecor');
-if(!decor){decor=document.createElement('div');decor.id='maskDecor';decor.setAttribute('aria-hidden','true');decor.style.cssText='position:fixed;inset:0;z-index:9990;pointer-events:none;font-size:40px;line-height:2.7;letter-spacing:30px;white-space:pre-wrap;word-break:break-all;opacity:.28;overflow:hidden;padding:16px';document.body.appendChild(decor);}
+if(!decor){decor=document.createElement('div');decor.id='maskDecor';decor.setAttribute('aria-hidden','true');decor.style.cssText='position:fixed;inset:0;z-index:5;pointer-events:none;font-size:34px;line-height:2.7;letter-spacing:30px;white-space:pre-wrap;word-break:break-all;opacity:.28;overflow:hidden;padding:16px';document.body.appendChild(decor);}
 decor.textContent=mask==='normale'?'':(MASK_DECOR[mask]||'').repeat(30);
 decor.style.display=mask==='normale'?'none':'block';
 }
