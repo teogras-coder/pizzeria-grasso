@@ -816,7 +816,7 @@ html[data-mask]:not([data-mask="normale"]) .phone-frame{background:transparent!i
   <input type="tel" id="customerPhone" inputmode="tel" maxlength="16" placeholder="Es. 333 1234567" required oninput="onPhoneInputLive(this);persistCheckoutCustomerProfile()">
   <span id="phoneValidationHint" class="phone-hint">Inserisci un numero valido di 9 o 10 cifre (es. 333 1234567)</span>
 </div>
-<div class="form-group" id="addressGroup" style="display:none;"><label data-i18n="address_label">Indirizzo di Consegna (Via / Piazza e Civico) *</label><div style="display:flex;gap:8px;"><input type="text" id="customerStreet" placeholder="Via o Piazza" style="flex:3;" oninput="onDeliveryAddressInput()"><input type="text" id="customerNumber" placeholder="N. Civico" style="flex:1;" oninput="onDeliveryAddressInput()"></div><button class="gps-btn" id="gpsBtn" onclick="getGPSLocation()"><i class="fas fa-location-crosshairs"></i> <span data-i18n="use_gps">Rileva Posizione GPS</span></button><div id="addressFallbackPanel" style="display:none;margin-top:10px;padding:12px;border:1px solid #f59e0b;border-radius:12px;background:rgba(245,158,11,.12);"><strong>📍 Via non riconosciuta dalla mappa</strong><div style="font-size:.9rem;margin-top:6px;">Clicca su <strong>Rileva Posizione GPS</strong> qui sopra per verificare la posizione. Il costo si calcola in base ai chilometri e oltre 4 km può esserci un supplemento.</div></div></div>
+<div class="form-group" id="pickupGpsGroup" style="display:none;"><button type="button" class="gps-btn" id="pickupGpsBtn" onclick="getGPSLocation()"><i class="fas fa-location-crosshairs"></i> 📍 Verifica posizione (facoltativo)</button></div><div class="form-group" id="addressGroup" style="display:none;"><label data-i18n="address_label">Indirizzo di Consegna (Via / Piazza e Civico) *</label><div style="display:flex;gap:8px;"><input type="text" id="customerStreet" placeholder="Via o Piazza" style="flex:3;" oninput="onDeliveryAddressInput()"><input type="text" id="customerNumber" placeholder="N. Civico" style="flex:1;" oninput="onDeliveryAddressInput()"></div><button class="gps-btn" id="gpsBtn" onclick="getGPSLocation()"><i class="fas fa-location-crosshairs"></i> <span data-i18n="use_gps">Rileva Posizione GPS</span></button><div id="addressFallbackPanel" style="display:none;margin-top:10px;padding:12px;border:1px solid #f59e0b;border-radius:12px;background:rgba(245,158,11,.12);"><strong>📍 Via non riconosciuta dalla mappa</strong><div style="font-size:.9rem;margin-top:6px;">Clicca su <strong>Rileva Posizione GPS</strong> qui sopra per verificare la posizione. Il costo si calcola in base ai chilometri e oltre 4 km può esserci un supplemento.</div></div></div>
 <div class="form-group"><label>Note consegna/cucina (opzionale)</label><textarea id="customerNotes" rows="2" placeholder="Citofono, scala, piano, impasto ben cotto... Non scrivere qui allergie" oninput="persistCheckoutCustomerProfile()"></textarea></div>
 <div class="form-group"><label>Allergie o intolleranze (opzionale, solo cucina)</label><textarea id="customerAllergyNotes" rows="2" maxlength="500" placeholder="Es. allergia alle arachidi. La vede solo la pizzeria, non il fattorino"></textarea><div class="privacy-checkbox"><input type="checkbox" id="allergyConsent"><label for="allergyConsent">Se ho scritto allergie/intolleranze, acconsento espressamente a usarle solo per preparare questo ordine in sicurezza e a cancellarle entro 30 giorni dalla data dell'ordine</label></div></div>
 <div aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9999px;top:-9999px;"><input type="text" id="honeypot" name="website" autocomplete="off" tabindex="-1"></div>
@@ -2147,12 +2147,12 @@ document.getElementById('typeDelivery').classList.toggle('active',typ==='deliver
 document.getElementById('typePickup').classList.toggle('active',typ==='pickup');
 document.getElementById('timeTypeLabel').textContent=typ==='delivery'?t('delivery_short'):t('pickup_short');
 if(typ==='delivery'){
-  document.getElementById('addressGroup').style.display='block';
+  document.getElementById('addressGroup').style.display='block';document.getElementById('pickupGpsGroup').style.display='none';
   hydrateCheckoutCustomerProfile();
   scheduleDeliveryAddressGeocode();
 }else{
   persistCheckoutCustomerProfile();
-  document.getElementById('addressGroup').style.display='none';
+  document.getElementById('addressGroup').style.display='none';document.getElementById('pickupGpsGroup').style.display='block';
 }
 updateCartTotals();
 }
@@ -2169,7 +2169,7 @@ if(m==='scheduled')generateValidDates();
 
 
 async function getGPSLocation(){
-const b=document.getElementById('gpsBtn');if(!navigator.geolocation){showToast('GPS non disponibile');return}
+const b=document.getElementById(orderType==='pickup'?'pickupGpsBtn':'gpsBtn');if(!navigator.geolocation){showToast('GPS non disponibile');return}
 b.innerHTML='<i class="fas fa-spinner fa-spin"></i>...';
 try{
 const pos=await new Promise((r,j)=>navigator.geolocation.getCurrentPosition(r,j,{enableHighAccuracy:true,timeout:8000,maximumAge:30000}));
