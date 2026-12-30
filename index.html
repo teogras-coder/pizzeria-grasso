@@ -2702,6 +2702,13 @@ if(orderType==='delivery'){
     deliveryDistanceInfo=latestInfo;
   }
 }
+let pickupPositionVerified=null;
+if(orderType==='pickup'){
+  const gpsCoords=(deliveryCoords&&deliveryCoords.source==='gps')?deliveryCoords:null;
+  const gpsInfo=gpsCoords?getDeliveryDistanceInfo(gpsCoords):null;
+  if(gpsInfo&&gpsInfo.distanceKm>20){showToast('⚠️ Ritiro disponibile solo entro 20 km dalla pizzeria.');return;}
+  pickupPositionVerified=!!gpsCoords;
+}
 let productsTotal=0,deliveryFee=0,finalTotal=0;
 cart.forEach(i=>{if(i.isPromo)productsTotal+=i.totalPrice||0;else productsTotal+=(i.price||0)*(i.qty||1);});
 if(orderType==='delivery'){
@@ -2713,7 +2720,7 @@ name:name,phone:phone,
 address:orderType==='delivery'?`${document.getElementById('customerStreet').value} ${document.getElementById('customerNumber').value}`.trim():'',
 notes:document.getElementById('customerNotes')?.value||'',allergyNotes:allergyNotes,allergyConsentAt:allergyNotes?Date.now():null,type:orderType,items:[...cart],productsTotal:productsTotal,
 deliveryFee:deliveryFee,finalTotal:finalTotal,customerLat:deliveryCoords?deliveryCoords.lat:null,customerLng:deliveryCoords?deliveryCoords.lng:null,customerLocationSource:deliveryCoords?deliveryCoords.source:null,deliveryDistanceKm:deliveryDistanceInfo?Math.round(deliveryDistanceInfo.distanceKm*1000)/1000:null,deliveryDistanceType:deliveryDistanceInfo?deliveryDistanceInfo.type:null,deliveryDurationMin:deliveryDistanceInfo&&deliveryDistanceInfo.durationMin!==null?Math.round(deliveryDistanceInfo.durationMin):null,
-scheduledTime:scheduledTime,isPreOrder:isPreOrder,scheduledDate:scheduledDate,pushToken:currentFcmToken||null
+scheduledTime:scheduledTime,isPreOrder:isPreOrder,scheduledDate:scheduledDate,pushToken:currentFcmToken||null,pickupPositionVerified:pickupPositionVerified
 };
 sendOrder(orderData);
 }
@@ -2756,7 +2763,7 @@ orderId:oid,orderYear:numerazione.orderYear,orderSequence:numerazione.orderSeque
 address:d.type==='delivery'?sanitizeWA(d.address):'',notes:sanitizeWA(d.notes),type:d.type,
 scheduledTime:d.scheduledTime,isPreOrder:d.isPreOrder||false,scheduledDate:d.scheduledDate||null,
 items:d.items,productsTotal:d.productsTotal,deliveryFee:d.deliveryFee,finalTotal:d.finalTotal,
-customerLat:d.customerLat,customerLng:d.customerLng,customerLocationSource:d.customerLocationSource||null,deliveryDistanceKm:d.deliveryDistanceKm===undefined?null:d.deliveryDistanceKm,deliveryDistanceType:d.deliveryDistanceType||null,deliveryDurationMin:d.deliveryDurationMin===undefined?null:d.deliveryDurationMin,pushToken:d.pushToken||null,promoUsesCounted:promoUsesCounted,status:d.isPreOrder?'preorder':'new',timestamp:Date.now()
+customerLat:d.customerLat,customerLng:d.customerLng,customerLocationSource:d.customerLocationSource||null,deliveryDistanceKm:d.deliveryDistanceKm===undefined?null:d.deliveryDistanceKm,deliveryDistanceType:d.deliveryDistanceType||null,deliveryDurationMin:d.deliveryDurationMin===undefined?null:d.deliveryDurationMin,pushToken:d.pushToken||null,pickupPositionVerified:(d.pickupPositionVerified===undefined?null:d.pickupPositionVerified),promoUsesCounted:promoUsesCounted,status:d.isPreOrder?'preorder':'new',timestamp:Date.now()
 };
 const allergyText=sanitizeWA(d.allergyNotes||'').trim().slice(0,500);
 if(allergyText){

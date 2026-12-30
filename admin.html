@@ -1934,7 +1934,8 @@ const defaultOpen = !ordineCassaCard && statoCard === 'new';
 const isOpen = Object.prototype.hasOwnProperty.call(orderCardOpenState, id) ? orderCardOpenState[id] : defaultOpen;
 const statusLabels = { new:'Nuovo', accettato:'Accettato', preparing:'In preparazione', delayed:'In ritardo', ready:'Pronto', picked:'Ritirato dal fattorino', delivering:'In consegna', delivered:'Consegnato', annullato:'Annullato', rifiutato:'Rifiutato', preorder:'Pre-ordine' };
 const summaryTime = o.scheduledTime ? `⏰ ${escapeAttr(o.scheduledTime)}` : `${ds} ${ts}`;
-const summaryMeta = `${o.type === 'delivery' ? '🚚 Consegna' : '📦 Ritiro'} · ${summaryTime}${ordineCassaCard ? ' · 🧾 ' + (o.paymentStatus === 'paid' ? 'Già pagato' : 'Da pagare') : ''}`;
+const pickupWarn=(o.type==='pickup'&&o.pickupPositionVerified===false)?' · ⚠️ Posizione non verificata':'';
+const summaryMeta = `${o.type === 'delivery' ? '🚚 Consegna' : '📦 Ritiro'}${pickupWarn} · ${summaryTime}${ordineCassaCard ? ' · 🧾 ' + (o.paymentStatus === 'paid' ? 'Già pagato' : 'Da pagare') : ''}`;
 const quickAccept = (!isOpen && !ordineCassaCard && statoCard === 'new')
   ? `<div class="order-quick-actions"><button type="button" class="btn-accept order-quick-accept" onclick="accettaOrdine('${escapeAttr(id)}')">✅ Accetta</button></div>`
   : '';
