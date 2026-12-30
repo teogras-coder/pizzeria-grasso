@@ -2704,7 +2704,7 @@ if(orderType==='delivery'){
 }
 let pickupPositionVerified=null;
 if(orderType==='pickup'){
-  const gpsCoords=(deliveryCoords&&deliveryCoords.source==='gps')?deliveryCoords:null;
+  const resolved=getResolvedDeliveryCoords();const gpsCoords=(resolved&&resolved.source==='gps')?resolved:null;
   const gpsInfo=gpsCoords?getDeliveryDistanceInfo(gpsCoords):null;
   if(gpsInfo&&gpsInfo.distanceKm>20){showToast('⚠️ Ritiro disponibile solo entro 20 km dalla pizzeria.');return;}
   pickupPositionVerified=!!gpsCoords;
